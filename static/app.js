@@ -531,8 +531,53 @@
     });
   }
 
+  // Mobile navigation drawer
+  function initMobileMenu() {
+    var toggle = document.getElementById("mobile-menu-toggle");
+    var menu = document.getElementById("mobile-menu");
+    if (!toggle || !menu) return;
+
+    var openIcon = document.getElementById("mobile-icon-open");
+    var closeIcon = document.getElementById("mobile-icon-close");
+
+    function setOpen(isOpen) {
+      menu.classList.toggle("hidden", !isOpen);
+      toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      toggle.setAttribute("aria-label", isOpen ? "Close navigation menu" : "Open navigation menu");
+      if (openIcon && closeIcon) {
+        openIcon.classList.toggle("hidden", isOpen);
+        closeIcon.classList.toggle("hidden", !isOpen);
+      }
+    }
+
+    toggle.addEventListener("click", function () {
+      var isOpen = menu.classList.contains("hidden");
+      setOpen(isOpen);
+    });
+
+    menu.querySelectorAll("a").forEach(function (link) {
+      link.addEventListener("click", function () {
+        setOpen(false);
+      });
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !menu.classList.contains("hidden")) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+
+    window.addEventListener("resize", function () {
+      if (window.innerWidth >= 768 && !menu.classList.contains("hidden")) {
+        setOpen(false);
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initThemeToggle();
+    initMobileMenu();
     initCopyButtons();
     initDirectoryFilter();
     initCategoryPageFilter();
