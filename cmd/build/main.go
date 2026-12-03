@@ -49,18 +49,20 @@ type Tool struct {
 	SubmittedAt string   `json:"submitted_at"`
 
 	// Derived fields populated at build time (ignored during JSON decoding).
-	CategorySlug string `json:"-"`
-	Domain       string `json:"-"`
-	Initials     string `json:"-"`
-	Path         string `json:"-"`
-	CanonicalURL string `json:"-"`
-	SearchText   string `json:"-"`
+	CategorySlug   string `json:"-"`
+	Domain         string `json:"-"`
+	Initials       string `json:"-"`
+	AvatarGradient string `json:"-"`
+	Path           string `json:"-"`
+	CanonicalURL   string `json:"-"`
+	SearchText     string `json:"-"`
 }
 
 // Category groups tools belonging to a shared category.
 type Category struct {
 	Name         string
 	Slug         string
+	Description  string
 	Count        int
 	Path         string
 	CanonicalURL string
@@ -98,6 +100,9 @@ type PageMeta struct {
 	Description  string
 	CanonicalURL string
 	OGType       string
+	OGImage      string
+	OGImageAlt   string
+	Robots       string
 }
 
 // IndexPageData feeds templates/index.html + base.html.
@@ -133,6 +138,41 @@ type CategoryPageData struct {
 	Categories []Category
 }
 
+// NotFoundPageData feeds templates/404.html + base.html.
+type NotFoundPageData struct {
+	Site       SiteConfig
+	Meta       PageMeta
+	JSONLD     template.HTML
+	Categories []Category
+}
+
+// RSSFeed represents an RSS 2.0 XML document.
+type RSSFeed struct {
+	XMLName xml.Name   `xml:"rss"`
+	Version string     `xml:"version,attr"`
+	Channel RSSChannel `xml:"channel"`
+}
+
+// RSSChannel holds metadata and items for the RSS 2.0 feed.
+type RSSChannel struct {
+	Title         string    `xml:"title"`
+	Link          string    `xml:"link"`
+	Description   string    `xml:"description"`
+	Language      string    `xml:"language"`
+	LastBuildDate string    `xml:"lastBuildDate,omitempty"`
+	Items         []RSSItem `xml:"item"`
+}
+
+// RSSItem represents a single tool entry in rss.xml.
+type RSSItem struct {
+	Title       string `xml:"title"`
+	Link        string `xml:"link"`
+	GUID        string `xml:"guid"`
+	Description string `xml:"description"`
+	Category    string `xml:"category"`
+	PubDate     string `xml:"pubDate"`
+}
+
 // SitemapURLSet represents the root <urlset> element in sitemap.xml.
 type SitemapURLSet struct {
 	XMLName xml.Name     `xml:"urlset"`
@@ -162,6 +202,7 @@ type pageTemplates struct {
 	Index    *template.Template
 	Tool     *template.Template
 	Category *template.Template
+	NotFound *template.Template
 }
 
 type buildStats struct {
@@ -259,20 +300,17 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 	site := SiteConfig{
 		Name:        "ToolVane",
 		Tagline:     "Git-Based Open-Source Tool Directory",
-		Description: "Discover free, open-source, and indie developer tools submitted via GitHub Pull Requests.",
+		Description: "Discover curated free, open-source, and privacy-first developer tools submitted via GitHub Pull Requests.",
 		BaseURL:     cfg.BaseURL,
 		RepoURL:     cfg.RepoURL,
 		Year:        time.Now().UTC().Year(),
 	}
 
+	defaultRobots := "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+	ogImageURL := site.BaseURL + "/static/og-image.png"
+
 	// Render homepage: dist/index.html
-	indexJSONLD, err := buildJSONLDScript(map[string]any{
-		"@context":    "https://schema.org",
-		"@type":       "WebSite",
-		"name":        site.Name,
-		"description": site.Description,
-		"url":         site.BaseURL + "/",
-	})
+	indexJSONLD, err := buildIndexJSONLD(site, tools)
 	if err != nil {
 		return stats, fmt.Errorf("build index JSON-LD: %w", err)
 	}
@@ -280,10 +318,13 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 	indexData := IndexPageData{
 		Site: site,
 		Meta: PageMeta{
-			Title:        "ToolVane — Open-Source & Developer Tool Directory",
+			Title:        "ToolVane — Curated Directory of Free & Open-Source Developer Tools",
 			Description:  site.Description,
 			CanonicalURL: site.BaseURL + "/",
 			OGType:       "website",
+			OGImage:      ogImageURL,
+			OGImageAlt:   "ToolVane — Curated Free and Open-Source Developer Tools",
+			Robots:       defaultRobots,
 		},
 		JSONLD:          indexJSONLD,
 		FeaturedTools:   featuredTools,
@@ -298,7 +339,7 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 
 	// Render individual tool pages: dist/tool/<slug>/index.html
 	for _, tool := range tools {
-		toolJSONLD, err := buildToolJSONLD(tool)
+		toolJSONLD, err := buildToolJSONLD(site, tool)
 		if err != nil {
 			return stats, fmt.Errorf("build JSON-LD for %s: %w", tool.Slug, err)
 		}
@@ -310,10 +351,13 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 		toolData := ToolPageData{
 			Site: site,
 			Meta: PageMeta{
-				Title:        fmt.Sprintf("%s — ToolVane", tool.Name),
+				Title:        fmt.Sprintf("%s — %s %s Tool | ToolVane", tool.Name, tool.Pricing, tool.Category),
 				Description:  tool.Tagline,
 				CanonicalURL: tool.CanonicalURL,
 				OGType:       "article",
+				OGImage:      ogImageURL,
+				OGImageAlt:   fmt.Sprintf("%s on ToolVane", tool.Name),
+				Robots:       defaultRobots,
 			},
 			JSONLD:        toolJSONLD,
 			Tool:          tool,
@@ -331,13 +375,7 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 
 	// Render category pages: dist/category/<slug>/index.html
 	for _, cat := range categories {
-		catJSONLD, err := buildJSONLDScript(map[string]any{
-			"@context":    "https://schema.org",
-			"@type":       "CollectionPage",
-			"name":        cat.Name + " Tools — ToolVane",
-			"description": fmt.Sprintf("Browse %d curated %s tools on ToolVane.", cat.Count, cat.Name),
-			"url":         cat.CanonicalURL,
-		})
+		catJSONLD, err := buildCategoryJSONLD(site, cat)
 		if err != nil {
 			return stats, fmt.Errorf("build JSON-LD for category %s: %w", cat.Slug, err)
 		}
@@ -345,10 +383,13 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 		catData := CategoryPageData{
 			Site: site,
 			Meta: PageMeta{
-				Title:        fmt.Sprintf("%s Tools — ToolVane", cat.Name),
-				Description:  fmt.Sprintf("Explore %d curated %s tools on ToolVane.", cat.Count, cat.Name),
+				Title:        fmt.Sprintf("Best %s Tools (%d Curated Picks) | ToolVane", cat.Name, cat.Count),
+				Description:  cat.Description,
 				CanonicalURL: cat.CanonicalURL,
 				OGType:       "website",
+				OGImage:      ogImageURL,
+				OGImageAlt:   fmt.Sprintf("%s Tools on ToolVane", cat.Name),
+				Robots:       defaultRobots,
 			},
 			JSONLD:     catJSONLD,
 			Category:   cat,
@@ -361,6 +402,24 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 		}
 	}
 
+	// Render styled 404 page: dist/404.html
+	notFoundData := NotFoundPageData{
+		Site: site,
+		Meta: PageMeta{
+			Title:        "Page Not Found | ToolVane",
+			Description:  "The page you requested could not be found on ToolVane.",
+			CanonicalURL: site.BaseURL + "/404.html",
+			OGType:       "website",
+			OGImage:      ogImageURL,
+			OGImageAlt:   "ToolVane",
+			Robots:       "noindex, follow",
+		},
+		Categories: categories,
+	}
+	if err := renderPage(tmpls.NotFound, filepath.Join(cfg.OutDir, "404.html"), notFoundData); err != nil {
+		return stats, err
+	}
+
 	// Write dist/search-index.json
 	if err := writeSearchIndex(filepath.Join(cfg.OutDir, "search-index.json"), tools); err != nil {
 		return stats, err
@@ -371,23 +430,40 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 		return stats, err
 	}
 
+	// Write dist/rss.xml
+	if err := writeRSSFeed(filepath.Join(cfg.OutDir, "rss.xml"), site, tools); err != nil {
+		return stats, err
+	}
+
+	// Write dist/manifest.webmanifest
+	if err := writeManifest(filepath.Join(cfg.OutDir, "manifest.webmanifest"), site); err != nil {
+		return stats, err
+	}
+
 	// Write dist/robots.txt
 	robots := fmt.Sprintf("User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", site.BaseURL)
 	if err := os.WriteFile(filepath.Join(cfg.OutDir, "robots.txt"), []byte(robots), 0644); err != nil {
 		return stats, fmt.Errorf("write robots.txt: %w", err)
 	}
 
-	// Write dist/_headers for Cloudflare Pages
+	// Write dist/_headers for Cloudflare Workers / Pages
 	headers := `/*
   X-Content-Type-Options: nosniff
   X-Frame-Options: SAMEORIGIN
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 /static/*
   Cache-Control: public, max-age=86400
 
 /search-index.json
   Cache-Control: public, max-age=300
+
+/rss.xml
+  Cache-Control: public, max-age=3600
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=86400
 `
 	if err := os.WriteFile(filepath.Join(cfg.OutDir, "_headers"), []byte(headers), 0644); err != nil {
 		return stats, fmt.Errorf("write _headers: %w", err)
@@ -501,6 +577,7 @@ func loadAndValidateTools(dataDir, baseURL string) ([]Tool, []Category, error) {
 
 	categories := make([]Category, 0, len(catMap))
 	for _, cat := range catMap {
+		cat.Description = categoryDescription(cat.Name, cat.Count)
 		categories = append(categories, *cat)
 	}
 	sort.Slice(categories, func(i, j int) bool {
@@ -618,6 +695,7 @@ func decodeAndValidateToolFile(path, filename, baseURL string) (Tool, []string) 
 	tool.CategorySlug = catSlug
 	tool.Domain = extractDomain(tool.URL)
 	tool.Initials = computeInitials(tool.Name)
+	tool.AvatarGradient = categoryGradient(catSlug)
 	tool.Path = "/tool/" + tool.Slug + "/"
 	tool.CanonicalURL = baseURL + tool.Path
 	tool.SearchText = strings.ToLower(strings.Join([]string{
@@ -740,6 +818,11 @@ func parseTemplates(templatesDir string) (pageTemplates, error) {
 		return pt, fmt.Errorf("parse category template: %w", err)
 	}
 
+	pt.NotFound, err = template.ParseFiles(basePath, filepath.Join(templatesDir, "404.html"))
+	if err != nil {
+		return pt, fmt.Errorf("parse 404 template: %w", err)
+	}
+
 	return pt, nil
 }
 
@@ -759,10 +842,130 @@ func renderPage(tmpl *template.Template, outPath string, data any) error {
 	return nil
 }
 
-func buildToolJSONLD(tool Tool) (template.HTML, error) {
-	payload := map[string]any{
-		"@context":            "https://schema.org",
+func categoryGradient(catSlug string) string {
+	switch catSlug {
+	case "developer-tools":
+		return "from-indigo-600 to-blue-500"
+	case "productivity":
+		return "from-emerald-600 to-teal-500"
+	case "design":
+		return "from-violet-600 to-fuchsia-500"
+	case "analytics":
+		return "from-amber-500 to-orange-500"
+	case "utilities":
+		return "from-cyan-600 to-sky-500"
+	case "ai-ml":
+		return "from-rose-600 to-pink-500"
+	case "devops":
+		return "from-slate-700 to-indigo-600"
+	default:
+		return "from-indigo-600 to-cyan-500"
+	}
+}
+
+func categoryDescription(name string, count int) string {
+	switch slugify(name) {
+	case "developer-tools":
+		return fmt.Sprintf("Explore %d curated developer tools including formatters, API clients, token debuggers, and code generators built for speed and privacy.", count)
+	case "productivity":
+		return fmt.Sprintf("Discover %d privacy-first productivity tools for typing mastery, PDF workflows, and distraction-free daily work.", count)
+	case "design":
+		return fmt.Sprintf("Browse %d visual design, CSS layout, diagramming, and AI image tools to speed up your frontend workflow.", count)
+	case "analytics":
+		return fmt.Sprintf("Compare %d SEO audit and web analytics utilities to inspect metadata, structured data, and site performance.", count)
+	case "utilities":
+		return fmt.Sprintf("Access %d lightweight browser utilities for instant QR generation, encoding, and everyday web tasks.", count)
+	default:
+		return fmt.Sprintf("Browse %d curated %s tools vetted and compiled on ToolVane.", count, name)
+	}
+}
+
+func buildIndexJSONLD(site SiteConfig, tools []Tool) (template.HTML, error) {
+	itemList := make([]map[string]any, 0, len(tools))
+	for i, t := range tools {
+		itemList = append(itemList, map[string]any{
+			"@type":    "ListItem",
+			"position": i + 1,
+			"name":     t.Name,
+			"url":      t.CanonicalURL,
+		})
+	}
+
+	graph := map[string]any{
+		"@context": "https://schema.org",
+		"@graph": []map[string]any{
+			{
+				"@type":       "WebSite",
+				"@id":         site.BaseURL + "/#website",
+				"name":        site.Name,
+				"description": site.Description,
+				"url":         site.BaseURL + "/",
+				"potentialAction": map[string]any{
+					"@type":       "SearchAction",
+					"target":      site.BaseURL + "/?q={search_term_string}",
+					"query-input": "required name=search_term_string",
+				},
+			},
+			{
+				"@type":  "Organization",
+				"@id":    site.BaseURL + "/#organization",
+				"name":   site.Name,
+				"url":    site.BaseURL + "/",
+				"logo":   site.BaseURL + "/static/og-image.png",
+				"sameAs": []string{site.RepoURL},
+			},
+			{
+				"@type":           "ItemList",
+				"name":            "ToolVane Tool Directory",
+				"numberOfItems":   len(tools),
+				"itemListElement": itemList,
+			},
+		},
+	}
+	return buildJSONLDScript(graph)
+}
+
+func buildCategoryJSONLD(site SiteConfig, cat Category) (template.HTML, error) {
+	itemList := make([]map[string]any, 0, len(cat.Tools))
+	for i, t := range cat.Tools {
+		itemList = append(itemList, map[string]any{
+			"@type":    "ListItem",
+			"position": i + 1,
+			"name":     t.Name,
+			"url":      t.CanonicalURL,
+		})
+	}
+
+	graph := map[string]any{
+		"@context": "https://schema.org",
+		"@graph": []map[string]any{
+			{
+				"@type": "BreadcrumbList",
+				"itemListElement": []map[string]any{
+					{"@type": "ListItem", "position": 1, "name": "Home", "item": site.BaseURL + "/"},
+					{"@type": "ListItem", "position": 2, "name": cat.Name, "item": cat.CanonicalURL},
+				},
+			},
+			{
+				"@type":       "CollectionPage",
+				"name":        fmt.Sprintf("Best %s Tools — ToolVane", cat.Name),
+				"description": cat.Description,
+				"url":         cat.CanonicalURL,
+				"mainEntity": map[string]any{
+					"@type":           "ItemList",
+					"numberOfItems":   cat.Count,
+					"itemListElement": itemList,
+				},
+			},
+		},
+	}
+	return buildJSONLDScript(graph)
+}
+
+func buildToolJSONLD(site SiteConfig, tool Tool) (template.HTML, error) {
+	app := map[string]any{
 		"@type":               "SoftwareApplication",
+		"@id":                 tool.CanonicalURL + "#software",
 		"name":                tool.Name,
 		"description":         tool.Description,
 		"url":                 tool.CanonicalURL,
@@ -770,18 +973,72 @@ func buildToolJSONLD(tool Tool) (template.HTML, error) {
 		"operatingSystem":     "Web",
 		"datePublished":       tool.SubmittedAt,
 		"sameAs":              tool.URL,
+		"keywords":            strings.Join(tool.Tags, ", "),
+		"isAccessibleForFree": tool.Pricing == "Free" || tool.Pricing == "Open Source" || tool.Pricing == "Freemium",
+		"publisher": map[string]any{
+			"@type": "Organization",
+			"name":  site.Name,
+			"url":   site.BaseURL + "/",
+		},
 	}
 	if tool.RepoURL != "" {
-		payload["codeRepository"] = tool.RepoURL
+		app["codeRepository"] = tool.RepoURL
 	}
 	if tool.Pricing == "Free" || tool.Pricing == "Open Source" {
-		payload["offers"] = map[string]any{
+		app["offers"] = map[string]any{
 			"@type":         "Offer",
 			"price":         "0",
 			"priceCurrency": "USD",
 		}
 	}
-	return buildJSONLDScript(payload)
+
+	freeAnswer := fmt.Sprintf("%s uses a %s pricing model and can be accessed at %s.", tool.Name, tool.Pricing, tool.Domain)
+	if tool.Pricing == "Free" || tool.Pricing == "Open Source" {
+		freeAnswer = fmt.Sprintf("Yes, %s is %s to use online at %s.", tool.Name, strings.ToLower(tool.Pricing), tool.Domain)
+	}
+	ossAnswer := fmt.Sprintf("%s is currently not listed with a public open-source repository.", tool.Name)
+	if tool.OpenSource && tool.RepoURL != "" {
+		ossAnswer = fmt.Sprintf("Yes, %s is open source and its repository is available at %s.", tool.Name, tool.RepoURL)
+	} else if tool.OpenSource {
+		ossAnswer = fmt.Sprintf("Yes, %s is open source.", tool.Name)
+	}
+
+	graph := map[string]any{
+		"@context": "https://schema.org",
+		"@graph": []map[string]any{
+			{
+				"@type": "BreadcrumbList",
+				"itemListElement": []map[string]any{
+					{"@type": "ListItem", "position": 1, "name": "Home", "item": site.BaseURL + "/"},
+					{"@type": "ListItem", "position": 2, "name": tool.Category, "item": site.BaseURL + "/category/" + tool.CategorySlug + "/"},
+					{"@type": "ListItem", "position": 3, "name": tool.Name, "item": tool.CanonicalURL},
+				},
+			},
+			app,
+			{
+				"@type": "FAQPage",
+				"mainEntity": []map[string]any{
+					{
+						"@type": "Question",
+						"name":  fmt.Sprintf("Is %s free to use?", tool.Name),
+						"acceptedAnswer": map[string]any{
+							"@type": "Answer",
+							"text":  freeAnswer,
+						},
+					},
+					{
+						"@type": "Question",
+						"name":  fmt.Sprintf("Is %s open source?", tool.Name),
+						"acceptedAnswer": map[string]any{
+							"@type": "Answer",
+							"text":  ossAnswer,
+						},
+					},
+				},
+			},
+		},
+	}
+	return buildJSONLDScript(graph)
 }
 
 func buildJSONLDScript(v any) (template.HTML, error) {
@@ -910,6 +1167,91 @@ func writeSitemap(outPath, baseURL string, tools []Tool, categories []Category) 
 	content = append(content, '\n')
 	if err := os.WriteFile(outPath, content, 0644); err != nil {
 		return fmt.Errorf("write sitemap.xml: %w", err)
+	}
+	return nil
+}
+
+func writeRSSFeed(outPath string, site SiteConfig, tools []Tool) error {
+	sorted := make([]Tool, len(tools))
+	copy(sorted, tools)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].SubmittedAt != sorted[j].SubmittedAt {
+			return sorted[i].SubmittedAt > sorted[j].SubmittedAt
+		}
+		return strings.ToLower(sorted[i].Name) < strings.ToLower(sorted[j].Name)
+	})
+
+	items := make([]RSSItem, 0, len(sorted))
+	var latestPubDate string
+	for _, t := range sorted {
+		pubTime, err := time.Parse("2006-01-02", t.SubmittedAt)
+		if err != nil {
+			pubTime = time.Now().UTC()
+		}
+		rfc := pubTime.UTC().Format(time.RFC1123Z)
+		if latestPubDate == "" {
+			latestPubDate = rfc
+		}
+		items = append(items, RSSItem{
+			Title:       t.Name,
+			Link:        t.CanonicalURL,
+			GUID:        t.CanonicalURL,
+			Description: t.Tagline,
+			Category:    t.Category,
+			PubDate:     rfc,
+		})
+	}
+
+	feed := RSSFeed{
+		Version: "2.0",
+		Channel: RSSChannel{
+			Title:         site.Name + " — Latest Developer Tools",
+			Link:          site.BaseURL + "/",
+			Description:   site.Description,
+			Language:      "en-us",
+			LastBuildDate: latestPubDate,
+			Items:         items,
+		},
+	}
+
+	body, err := xml.MarshalIndent(feed, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal rss.xml: %w", err)
+	}
+
+	content := append([]byte(xml.Header), body...)
+	content = append(content, '\n')
+	if err := os.WriteFile(outPath, content, 0644); err != nil {
+		return fmt.Errorf("write rss.xml: %w", err)
+	}
+	return nil
+}
+
+func writeManifest(outPath string, site SiteConfig) error {
+	manifest := map[string]any{
+		"name":             site.Name,
+		"short_name":       site.Name,
+		"description":      site.Description,
+		"start_url":        "/",
+		"display":          "standalone",
+		"background_color": "#0F172A",
+		"theme_color":      "#4F46E5",
+		"icons": []map[string]any{
+			{
+				"src":   "/static/badge.svg",
+				"sizes": "210x44",
+				"type":  "image/svg+xml",
+			},
+		},
+	}
+
+	raw, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal manifest.webmanifest: %w", err)
+	}
+	raw = append(raw, '\n')
+	if err := os.WriteFile(outPath, raw, 0644); err != nil {
+		return fmt.Errorf("write manifest.webmanifest: %w", err)
 	}
 	return nil
 }

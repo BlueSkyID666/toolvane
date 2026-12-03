@@ -33,15 +33,19 @@ func TestRunBuildEndToEnd(t *testing.T) {
 
 	expectedFiles := []string{
 		filepath.Join(outDir, "index.html"),
+		filepath.Join(outDir, "404.html"),
 		filepath.Join(outDir, "tool", "toolsaid-typing", "index.html"),
 		filepath.Join(outDir, "tool", "toolsaid-core", "index.html"),
 		filepath.Join(outDir, "category", "developer-tools", "index.html"),
 		filepath.Join(outDir, "search-index.json"),
 		filepath.Join(outDir, "sitemap.xml"),
+		filepath.Join(outDir, "rss.xml"),
+		filepath.Join(outDir, "manifest.webmanifest"),
 		filepath.Join(outDir, "robots.txt"),
 		filepath.Join(outDir, "_headers"),
 		filepath.Join(outDir, "static", "app.js"),
 		filepath.Join(outDir, "static", "badge.svg"),
+		filepath.Join(outDir, "static", "og-image.png"),
 	}
 	for _, f := range expectedFiles {
 		info, err := os.Stat(f)
@@ -96,17 +100,36 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		}
 	}
 
-	// Verify tool HTML has JSON-LD script and uncorrupted ToolVane badge snippet.
+	// Verify rss.xml parses cleanly.
+	rssBytes, err := os.ReadFile(filepath.Join(outDir, "rss.xml"))
+	if err != nil {
+		t.Fatalf("read rss.xml: %v", err)
+	}
+	var rss RSSFeed
+	if err := xml.Unmarshal(rssBytes, &rss); err != nil {
+		t.Fatalf("invalid rss.xml: %v", err)
+	}
+	if len(rss.Channel.Items) != stats.ToolsCount {
+		t.Fatalf("expected %d RSS items, got %d", stats.ToolsCount, len(rss.Channel.Items))
+	}
+
+	// Verify tool HTML has rich @graph JSON-LD, og:image, and uncorrupted ToolVane badge snippet.
 	toolHTMLBytes, err := os.ReadFile(filepath.Join(outDir, "tool", "toolsaid-typing", "index.html"))
 	if err != nil {
 		t.Fatalf("read tool page: %v", err)
 	}
 	toolHTML := string(toolHTMLBytes)
-	if !strings.Contains(toolHTML, `<script type="application/ld+json">`) {
-		t.Errorf("tool page missing JSON-LD script block")
-	}
-	if !strings.Contains(toolHTML, `[![Featured on ToolVane](https://toolvane.example.com/static/badge.svg)](https://toolvane.example.com/tool/toolsaid-typing/)`) {
-		t.Errorf("tool page missing expected badge markdown snippet")
+	for _, want := range []string{
+		`<script type="application/ld+json">`,
+		`"BreadcrumbList"`,
+		`"SoftwareApplication"`,
+		`"FAQPage"`,
+		`https://toolvane.example.com/static/og-image.png`,
+		`[![Featured on ToolVane](https://toolvane.example.com/static/badge.svg)](https://toolvane.example.com/tool/toolsaid-typing/)`,
+	} {
+		if !strings.Contains(toolHTML, want) {
+			t.Errorf("tool page missing %q", want)
+		}
 	}
 }
 

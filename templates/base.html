@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{.Meta.Title}}</title>
   <meta name="description" content="{{.Meta.Description}}">
+  <meta name="robots" content="{{.Meta.Robots}}">
+  <meta name="theme-color" content="#4F46E5">
   <link rel="canonical" href="{{.Meta.CanonicalURL}}">
+  <link rel="alternate" type="application/rss+xml" title="{{.Site.Name}} RSS Feed" href="/rss.xml">
+  <link rel="manifest" href="/manifest.webmanifest">
 
   <!-- Open Graph -->
   <meta property="og:type" content="{{.Meta.OGType}}">
@@ -13,14 +17,25 @@
   <meta property="og:title" content="{{.Meta.Title}}">
   <meta property="og:description" content="{{.Meta.Description}}">
   <meta property="og:url" content="{{.Meta.CanonicalURL}}">
+  <meta property="og:image" content="{{.Meta.OGImage}}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{.Meta.OGImageAlt}}">
 
   <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{.Meta.Title}}">
   <meta name="twitter:description" content="{{.Meta.Description}}">
+  <meta name="twitter:image" content="{{.Meta.OGImage}}">
+  <meta name="twitter:image:alt" content="{{.Meta.OGImageAlt}}">
 
-  <!-- Inline SVG Favicon -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='32' y2='32' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%234F46E5'/%3E%3Cstop offset='100%25' stop-color='%2306B6D4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 11h14M9 16h10M9 21h14' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <!-- Inline SVG Brand Favicon (ToolVane Compass/Vane) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='32' y2='32' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%234F46E5'/%3E%3Cstop offset='100%25' stop-color='%2306B6D4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpolygon points='23,9 18,18 9,23 14,14' fill='%23fff'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%234F46E5'/%3E%3C/svg%3E">
+
+  <!-- Typography: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Prevent theme FOUC before Tailwind renders -->
   <script>
@@ -43,7 +58,7 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ["Inter", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"]
+            sans: ["'Plus Jakarta Sans'", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"]
           }
         }
       }
@@ -57,35 +72,36 @@
     Skip to content
   </a>
 
-  <header class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/85">
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
     <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
       <a href="/" class="flex items-center gap-2.5 group focus:outline-none">
-        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 shadow-sm shadow-indigo-500/20 transition-transform group-hover:scale-105">
-          <svg class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-            <path d="M5 7h14M5 12h10M5 17h14"/>
+        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 shadow-sm shadow-indigo-500/25 transition-transform group-hover:scale-105">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <polygon points="18,6 14,14 6,18 10,10" fill="#FFFFFF"/>
+            <circle cx="12" cy="12" r="1.6" fill="#4F46E5"/>
           </svg>
         </span>
         <span class="flex flex-col leading-tight">
-          <span class="text-base font-bold tracking-tight text-slate-900 dark:text-white">{{.Site.Name}}</span>
-          <span class="hidden text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:block">Git-Based Tool Directory</span>
+          <span class="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">{{.Site.Name}}</span>
+          <span class="hidden text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:block">Curated Tool Directory</span>
         </span>
       </a>
 
-      <nav aria-label="Primary" class="flex items-center gap-2 sm:gap-4">
-        <a href="/" class="rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
+      <nav aria-label="Primary" class="flex items-center gap-1.5 sm:gap-3">
+        <a href="/" class="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
           Directory
         </a>
-        <a href="/#categories" class="hidden rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white sm:inline-block">
+        <a href="/#categories" class="hidden rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white sm:inline-block">
           Categories
         </a>
-        <a href="{{.Site.RepoURL}}/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:focus:ring-offset-slate-950">
+        <a href="{{.Site.RepoURL}}/issues/new?template=submit-tool.yml" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:bg-indigo-500 dark:hover:bg-indigo-400 dark:focus:ring-offset-slate-950">
           <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"/>
           </svg>
           <span>Submit Tool</span>
         </a>
 
-        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" aria-pressed="false" class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
           <svg id="theme-icon-sun" class="hidden h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"/>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
@@ -102,24 +118,61 @@
     {{template "content" .}}
   </main>
 
-  <footer class="mt-16 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/50">
-    <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-      <div>
-        <div class="flex items-center gap-2">
-          <span class="text-sm font-bold text-slate-900 dark:text-white">{{.Site.Name}}</span>
-          <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">Zero-DB SSG</span>
+  <footer class="mt-20 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/60">
+    <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+      <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <a href="/" class="inline-flex items-center gap-2">
+            <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-cyan-500">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <polygon points="18,6 14,14 6,18 10,10" fill="#FFFFFF"/>
+                <circle cx="12" cy="12" r="1.6" fill="#4F46E5"/>
+              </svg>
+            </span>
+            <span class="text-sm font-extrabold text-slate-900 dark:text-white">{{.Site.Name}}</span>
+          </a>
+          <p class="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            Zero-database, Git-driven directory of fast, privacy-first developer and productivity tools.
+          </p>
         </div>
-        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Built with Go standard library, Tailwind CSS, and Git Pull Requests. &copy; {{.Site.Year}} {{.Site.Name}}.
-        </p>
+
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">Directory</h3>
+          <ul class="mt-3 space-y-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+            <li><a href="/" class="hover:text-indigo-600 dark:hover:text-indigo-400">All Tools</a></li>
+            <li><a href="/?pricing=Free" class="hover:text-indigo-600 dark:hover:text-indigo-400">Free Tools</a></li>
+            <li><a href="/?oss=1" class="hover:text-indigo-600 dark:hover:text-indigo-400">Open Source</a></li>
+            <li><a href="/?sort=newest" class="hover:text-indigo-600 dark:hover:text-indigo-400">Recently Added</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">Categories</h3>
+          <ul class="mt-3 space-y-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+            {{range .Categories}}
+            <li>
+              <a href="{{.Path}}" class="hover:text-indigo-600 dark:hover:text-indigo-400">
+                {{.Name}} <span class="text-slate-400 dark:text-slate-500">({{.Count}})</span>
+              </a>
+            </li>
+            {{end}}
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">Contribute &amp; Feeds</h3>
+          <ul class="mt-3 space-y-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+            <li><a href="{{.Site.RepoURL}}/issues/new?template=submit-tool.yml" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 dark:hover:text-indigo-400">Submit via Issue Form</a></li>
+            <li><a href="{{.Site.RepoURL}}/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 dark:hover:text-indigo-400">Submit via Pull Request</a></li>
+            <li><a href="{{.Site.RepoURL}}" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 dark:hover:text-indigo-400">GitHub Repository</a></li>
+            <li><a href="/rss.xml" class="hover:text-indigo-600 dark:hover:text-indigo-400">RSS Feed</a> &middot; <a href="/sitemap.xml" class="hover:text-indigo-600 dark:hover:text-indigo-400">Sitemap</a></li>
+          </ul>
+        </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600 dark:text-slate-400">
-        <a href="/" class="hover:text-indigo-600 dark:hover:text-indigo-400">Home</a>
-        <a href="/sitemap.xml" class="hover:text-indigo-600 dark:hover:text-indigo-400">Sitemap</a>
-        <a href="/search-index.json" class="hover:text-indigo-600 dark:hover:text-indigo-400">Search JSON</a>
-        <a href="{{.Site.RepoURL}}" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 dark:hover:text-indigo-400">GitHub</a>
-        <a href="{{.Site.RepoURL}}/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" class="hover:text-indigo-600 dark:hover:text-indigo-400">Submit via PR</a>
+      <div class="mt-10 flex flex-col items-start justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center dark:border-slate-800 dark:text-slate-400">
+        <p>&copy; {{.Site.Year}} {{.Site.Name}}. Compiled with zero-dependency Go SSG &amp; Tailwind CSS.</p>
+        <a href="/search-index.json" class="font-medium hover:text-indigo-600 dark:hover:text-indigo-400">Search Index JSON</a>
       </div>
     </div>
   </footer>

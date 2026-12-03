@@ -1,0 +1,34 @@
+{{define "content"}}
+<section class="mx-auto max-w-3xl px-4 py-20 text-center sm:px-6 lg:px-8">
+  <span class="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300">
+    404 &middot; Not Found
+  </span>
+
+  <h1 class="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white">
+    This tool shelf is empty
+  </h1>
+  <p class="mt-4 text-base text-slate-600 dark:text-slate-300">
+    The page you are looking for may have moved or does not exist yet. Explore the full directory or jump into a category below.
+  </p>
+
+  <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+    <a href="/" class="inline-flex items-center rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400">
+      &larr; Back to Directory
+    </a>
+    <a href="{{.Site.RepoURL}}/issues/new?template=submit-tool.yml" target="_blank" rel="noopener noreferrer" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
+      Submit a Missing Tool
+    </a>
+  </div>
+
+  <div class="mt-12 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Popular Categories</h2>
+    <div class="mt-4 flex flex-wrap justify-center gap-2">
+      {{range .Categories}}
+      <a href="{{.Path}}" class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+        {{.Name}} ({{.Count}})
+      </a>
+      {{end}}
+    </div>
+  </div>
+</section>
+{{end}}

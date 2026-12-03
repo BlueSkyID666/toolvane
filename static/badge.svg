@@ -4,14 +4,15 @@
       <stop offset="0%" stop-color="#0F172A"/>
       <stop offset="100%" stop-color="#1E293B"/>
     </linearGradient>
-    <linearGradient id="toolvane-accent" x1="8" y1="8" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6366F1"/>
+    <linearGradient id="toolvane-accent" x1="9" y1="9" x2="35" y2="35" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5"/>
       <stop offset="100%" stop-color="#06B6D4"/>
     </linearGradient>
   </defs>
   <rect x="0.75" y="0.75" width="208.5" height="42.5" rx="9.25" fill="url(#toolvane-bg)" stroke="#334155" stroke-width="1.5"/>
   <rect x="9" y="9" width="26" height="26" rx="6.5" fill="url(#toolvane-accent)"/>
-  <path d="M15 17.5H29M15 22H25M15 26.5H29" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round"/>
+  <polygon points="29,15 24,24 15,29 20,20" fill="#FFFFFF"/>
+  <circle cx="22" cy="22" r="1.8" fill="#4F46E5"/>
   <text x="45" y="17" fill="#94A3B8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.5" font-weight="700" letter-spacing="1.1">FEATURED ON</text>
   <text x="45" y="31.5" fill="#F8FAFC" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" letter-spacing="-0.2">ToolVane</text>
 </svg>
