@@ -23,6 +23,8 @@ import (
 	"unicode/utf8"
 )
 
+const toolsPerPage = 18
+
 var (
 	slugRegex    = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 	validPricing = map[string]bool{
@@ -73,17 +75,22 @@ type Category struct {
 
 // SearchEntry is the compact payload serialized into dist/search-index.json.
 type SearchEntry struct {
-	Name         string   `json:"name"`
-	Slug         string   `json:"slug"`
-	Tagline      string   `json:"tagline"`
-	Category     string   `json:"category"`
-	CategorySlug string   `json:"category_slug"`
-	Tags         []string `json:"tags"`
-	Pricing      string   `json:"pricing"`
-	OpenSource   bool     `json:"open_source"`
-	Featured     bool     `json:"featured"`
-	Domain       string   `json:"domain"`
-	Path         string   `json:"path"`
+	Name           string   `json:"name"`
+	Slug           string   `json:"slug"`
+	URL            string   `json:"url"`
+	Tagline        string   `json:"tagline"`
+	Category       string   `json:"category"`
+	CategorySlug   string   `json:"category_slug"`
+	Tags           []string `json:"tags"`
+	Pricing        string   `json:"pricing"`
+	OpenSource     bool     `json:"open_source"`
+	Featured       bool     `json:"featured"`
+	Logo           string   `json:"logo,omitempty"`
+	Initials       string   `json:"initials"`
+	AvatarGradient string   `json:"avatar_gradient"`
+	Domain         string   `json:"domain"`
+	Path           string   `json:"path"`
+	SubmittedAt    string   `json:"submitted_at"`
 }
 
 // SiteConfig holds global site metadata shared across templates.
@@ -102,10 +109,34 @@ type PageMeta struct {
 	Title        string
 	Description  string
 	CanonicalURL string
+	PrevURL      string
+	NextURL      string
 	OGType       string
 	OGImage      string
 	OGImageAlt   string
 	Robots       string
+}
+
+// PageLink represents a single numbered page button in pagination navigation.
+type PageLink struct {
+	Number  int
+	URL     string
+	Current bool
+}
+
+// Pagination describes page state for static directory pages.
+type Pagination struct {
+	CurrentPage int
+	TotalPages  int
+	PerPage     int
+	TotalItems  int
+	StartItem   int
+	EndItem     int
+	HasPrev     bool
+	HasNext     bool
+	PrevURL     string
+	NextURL     string
+	Pages       []PageLink
 }
 
 // IndexPageData feeds templates/index.html + base.html.
@@ -116,6 +147,7 @@ type IndexPageData struct {
 	FeaturedTools   []Tool
 	Tools           []Tool
 	Categories      []Category
+	Pagination      Pagination
 	TotalCount      int
 	OpenSourceCount int
 }
@@ -313,32 +345,70 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 	defaultRobots := "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
 	ogImageURL := site.BaseURL + "/static/og-image.png"
 
-	// Render homepage: dist/index.html
+	// Render paginated directory pages: dist/index.html and dist/page/<n>/index.html
 	indexJSONLD, err := buildIndexJSONLD(site, tools)
 	if err != nil {
 		return stats, fmt.Errorf("build index JSON-LD: %w", err)
 	}
 
-	indexData := IndexPageData{
-		Site: site,
-		Meta: PageMeta{
-			Title:        "ToolVane — Curated Directory of Free & Open-Source Developer Tools",
-			Description:  site.Description,
-			CanonicalURL: site.BaseURL + "/",
-			OGType:       "website",
-			OGImage:      ogImageURL,
-			OGImageAlt:   "ToolVane — Curated Free and Open-Source Developer Tools",
-			Robots:       defaultRobots,
-		},
-		JSONLD:          indexJSONLD,
-		FeaturedTools:   featuredTools,
-		Tools:           tools,
-		Categories:      categories,
-		TotalCount:      len(tools),
-		OpenSourceCount: openSourceCount,
+	totalPages := (len(tools) + toolsPerPage - 1) / toolsPerPage
+	if totalPages < 1 {
+		totalPages = 1
 	}
-	if err := renderPage(tmpls.Index, filepath.Join(cfg.OutDir, "index.html"), indexData); err != nil {
-		return stats, err
+
+	for page := 1; page <= totalPages; page++ {
+		startIdx := (page - 1) * toolsPerPage
+		endIdx := startIdx + toolsPerPage
+		if endIdx > len(tools) {
+			endIdx = len(tools)
+		}
+		pageTools := tools[startIdx:endIdx]
+		pagination := buildPagination(len(tools), toolsPerPage, page)
+
+		pageTitle := "ToolVane — Curated Directory of Free & Open-Source Developer Tools"
+		pageDesc := site.Description
+		var pageFeatured []Tool
+		outPath := filepath.Join(cfg.OutDir, "index.html")
+		if page == 1 {
+			pageFeatured = featuredTools
+		} else {
+			pageTitle = fmt.Sprintf("ToolVane — Developer Tools Directory (Page %d of %d)", page, totalPages)
+			pageDesc = fmt.Sprintf("Browse page %d of %d in the ToolVane directory of curated free and open-source developer tools.", page, totalPages)
+			outPath = filepath.Join(cfg.OutDir, "page", fmt.Sprintf("%d", page), "index.html")
+		}
+
+		var prevAbs, nextAbs string
+		if pagination.HasPrev {
+			prevAbs = site.BaseURL + pagination.PrevURL
+		}
+		if pagination.HasNext {
+			nextAbs = site.BaseURL + pagination.NextURL
+		}
+
+		indexData := IndexPageData{
+			Site: site,
+			Meta: PageMeta{
+				Title:        pageTitle,
+				Description:  pageDesc,
+				CanonicalURL: site.BaseURL + pageRelURL(page),
+				PrevURL:      prevAbs,
+				NextURL:      nextAbs,
+				OGType:       "website",
+				OGImage:      ogImageURL,
+				OGImageAlt:   "ToolVane — Curated Free and Open-Source Developer Tools",
+				Robots:       defaultRobots,
+			},
+			JSONLD:          indexJSONLD,
+			FeaturedTools:   pageFeatured,
+			Tools:           pageTools,
+			Categories:      categories,
+			Pagination:      pagination,
+			TotalCount:      len(tools),
+			OpenSourceCount: openSourceCount,
+		}
+		if err := renderPage(tmpls.Index, outPath, indexData); err != nil {
+			return stats, err
+		}
 	}
 
 	// Render individual tool pages: dist/tool/<slug>/index.html
@@ -1086,21 +1156,84 @@ func pickRelatedTools(current Tool, all []Tool, limit int) []Tool {
 	return related
 }
 
+func pageRelURL(page int) string {
+	if page <= 1 {
+		return "/"
+	}
+	return fmt.Sprintf("/page/%d/", page)
+}
+
+func buildPagination(totalItems, perPage, currentPage int) Pagination {
+	totalPages := (totalItems + perPage - 1) / perPage
+	if totalPages < 1 {
+		totalPages = 1
+	}
+	if currentPage < 1 {
+		currentPage = 1
+	}
+	if currentPage > totalPages {
+		currentPage = totalPages
+	}
+
+	startItem := 0
+	endItem := 0
+	if totalItems > 0 {
+		startItem = (currentPage-1)*perPage + 1
+		endItem = currentPage * perPage
+		if endItem > totalItems {
+			endItem = totalItems
+		}
+	}
+
+	pages := make([]PageLink, 0, totalPages)
+	for p := 1; p <= totalPages; p++ {
+		pages = append(pages, PageLink{
+			Number:  p,
+			URL:     pageRelURL(p),
+			Current: p == currentPage,
+		})
+	}
+
+	p := Pagination{
+		CurrentPage: currentPage,
+		TotalPages:  totalPages,
+		PerPage:     perPage,
+		TotalItems:  totalItems,
+		StartItem:   startItem,
+		EndItem:     endItem,
+		HasPrev:     currentPage > 1,
+		HasNext:     currentPage < totalPages,
+		Pages:       pages,
+	}
+	if p.HasPrev {
+		p.PrevURL = pageRelURL(currentPage - 1)
+	}
+	if p.HasNext {
+		p.NextURL = pageRelURL(currentPage + 1)
+	}
+	return p
+}
+
 func writeSearchIndex(outPath string, tools []Tool) error {
 	entries := make([]SearchEntry, 0, len(tools))
 	for _, t := range tools {
 		entries = append(entries, SearchEntry{
-			Name:         t.Name,
-			Slug:         t.Slug,
-			Tagline:      t.Tagline,
-			Category:     t.Category,
-			CategorySlug: t.CategorySlug,
-			Tags:         t.Tags,
-			Pricing:      t.Pricing,
-			OpenSource:   t.OpenSource,
-			Featured:     t.Featured,
-			Domain:       t.Domain,
-			Path:         t.Path,
+			Name:           t.Name,
+			Slug:           t.Slug,
+			URL:            t.URL,
+			Tagline:        t.Tagline,
+			Category:       t.Category,
+			CategorySlug:   t.CategorySlug,
+			Tags:           t.Tags,
+			Pricing:        t.Pricing,
+			OpenSource:     t.OpenSource,
+			Featured:       t.Featured,
+			Logo:           t.Logo,
+			Initials:       t.Initials,
+			AvatarGradient: t.AvatarGradient,
+			Domain:         t.Domain,
+			Path:           t.Path,
+			SubmittedAt:    t.SubmittedAt,
 		})
 	}
 

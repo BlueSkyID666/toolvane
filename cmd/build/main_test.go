@@ -33,6 +33,7 @@ func TestRunBuildEndToEnd(t *testing.T) {
 
 	expectedFiles := []string{
 		filepath.Join(outDir, "index.html"),
+		filepath.Join(outDir, "page", "2", "index.html"),
 		filepath.Join(outDir, "404.html"),
 		filepath.Join(outDir, "tool", "toolsaid-typing", "index.html"),
 		filepath.Join(outDir, "tool", "toolsaid-core", "index.html"),
@@ -77,6 +78,9 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		if !strings.HasPrefix(entry.Path, "/tool/") {
 			t.Errorf("unexpected search entry path %q", entry.Path)
 		}
+		if entry.URL == "" || entry.Initials == "" || entry.AvatarGradient == "" || entry.SubmittedAt == "" {
+			t.Errorf("search entry %q missing enriched card fields", entry.Slug)
+		}
 	}
 
 	// Verify sitemap.xml parses cleanly and contains canonical forward-slash URLs.
@@ -100,13 +104,29 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		}
 	}
 
-	// Verify index.html references cache-busted /static/app.js?v=
+	// Verify index.html references cache-busted /static/app.js?v= and rel="next" pagination
 	indexHTMLBytes, err := os.ReadFile(filepath.Join(outDir, "index.html"))
 	if err != nil {
 		t.Fatalf("read index.html: %v", err)
 	}
-	if !strings.Contains(string(indexHTMLBytes), `/static/app.js?v=`) {
+	indexHTML := string(indexHTMLBytes)
+	if !strings.Contains(indexHTML, `/static/app.js?v=`) {
 		t.Errorf("index.html missing cache-busted /static/app.js?v= script reference")
+	}
+	if !strings.Contains(indexHTML, `<link rel="next" href="https://toolvane.example.com/page/2/">`) {
+		t.Errorf("index.html missing rel=next pagination link")
+	}
+
+	page2HTMLBytes, err := os.ReadFile(filepath.Join(outDir, "page", "2", "index.html"))
+	if err != nil {
+		t.Fatalf("read page/2/index.html: %v", err)
+	}
+	page2HTML := string(page2HTMLBytes)
+	if !strings.Contains(page2HTML, `<link rel="canonical" href="https://toolvane.example.com/page/2/">`) {
+		t.Errorf("page 2 missing canonical link")
+	}
+	if !strings.Contains(page2HTML, `<link rel="prev" href="https://toolvane.example.com/">`) {
+		t.Errorf("page 2 missing rel=prev pagination link")
 	}
 
 	// Verify rss.xml parses cleanly.

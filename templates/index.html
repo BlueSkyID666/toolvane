@@ -162,7 +162,7 @@
       <div>
         <h2 id="directory-heading" class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">All Tools</h2>
         <p id="results-count" aria-live="polite" class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          Showing all {{.TotalCount}} tools
+          {{if gt .Pagination.TotalPages 1}}Showing {{.Pagination.StartItem}}&ndash;{{.Pagination.EndItem}} of {{.TotalCount}} tools{{else}}Showing all {{.TotalCount}} tools{{end}}
         </p>
       </div>
 
@@ -197,7 +197,13 @@
       {{end}}
     </div>
 
-    <div id="tools-grid" class="mt-5 grid gap-4 sm:mt-6 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+    <div
+      id="tools-grid"
+      data-per-page="{{.Pagination.PerPage}}"
+      data-current-page="{{.Pagination.CurrentPage}}"
+      data-total-tools="{{.TotalCount}}"
+      class="mt-5 grid gap-4 sm:mt-6 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3"
+    >
       {{range .Tools}}
       <article
         data-slug="{{.Slug}}"
@@ -272,6 +278,51 @@
         Reset filters
       </button>
     </div>
+
+    <!-- Hybrid Static + Client-Side Pagination -->
+    <nav id="pagination-nav" aria-label="Pagination" class="mt-8{{if le .Pagination.TotalPages 1}} hidden{{end}}">
+      {{if gt .Pagination.TotalPages 1}}
+      <div class="flex flex-col items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:flex-row dark:border-slate-800 dark:bg-slate-900">
+        <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          Page <span class="text-slate-900 dark:text-white">{{.Pagination.CurrentPage}}</span> of <span class="text-slate-900 dark:text-white">{{.Pagination.TotalPages}}</span>
+        </p>
+
+        <div class="flex flex-wrap items-center justify-center gap-1.5">
+          {{if .Pagination.HasPrev}}
+          <a href="{{.Pagination.PrevURL}}#categories" class="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-500">
+            &larr; Prev
+          </a>
+          {{else}}
+          <span aria-disabled="true" class="inline-flex min-h-[40px] cursor-not-allowed items-center gap-1 rounded-xl border border-slate-200/60 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-600">
+            &larr; Prev
+          </span>
+          {{end}}
+
+          {{range .Pagination.Pages}}
+            {{if .Current}}
+            <span aria-current="page" class="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-sm dark:bg-indigo-500">
+              {{.Number}}
+            </span>
+            {{else}}
+            <a href="{{.URL}}#categories" class="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-500">
+              {{.Number}}
+            </a>
+            {{end}}
+          {{end}}
+
+          {{if .Pagination.HasNext}}
+          <a href="{{.Pagination.NextURL}}#categories" class="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-500">
+            Next &rarr;
+          </a>
+          {{else}}
+          <span aria-disabled="true" class="inline-flex min-h-[40px] cursor-not-allowed items-center gap-1 rounded-xl border border-slate-200/60 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-600">
+            Next &rarr;
+          </span>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+    </nav>
   </section>
 
   <!-- Dedicated Category Pages Strip -->

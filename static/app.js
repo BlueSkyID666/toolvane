@@ -99,11 +99,164 @@
     });
   }
 
-  // Homepage instant search, multi-facet filtering & real-time sorting
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeHttpUrl(raw) {
+    var s = String(raw || "").trim();
+    if (/^https?:\/\//i.test(s)) return s;
+    return "#";
+  }
+
+  function safeRelPath(raw) {
+    var s = String(raw || "").trim();
+    if (s.charAt(0) === "/") return s;
+    return "/";
+  }
+
+  function buildSearchHaystack(entry) {
+    var tags = Array.isArray(entry.tags) ? entry.tags.join(" ") : "";
+    return [
+      entry.name || "",
+      entry.tagline || "",
+      entry.category || "",
+      entry.domain || "",
+      entry.pricing || "",
+      tags,
+    ]
+      .join(" ")
+      .toLowerCase();
+  }
+
+  function renderToolCard(entry) {
+    var safeName = escapeHtml(entry.name);
+    var safeDomain = escapeHtml(entry.domain);
+    var safeTagline = escapeHtml(entry.tagline);
+    var safeCategory = escapeHtml(entry.category);
+    var safeCategorySlug = escapeHtml(entry.category_slug);
+    var safePricing = escapeHtml(entry.pricing);
+    var safeInitials = escapeHtml(entry.initials || "TV");
+    var safeGradient = escapeHtml(entry.avatar_gradient || "from-indigo-600 to-cyan-500");
+    var safePath = escapeHtml(safeRelPath(entry.path));
+    var safeUrl = escapeHtml(safeHttpUrl(entry.url));
+    var safeSlug = escapeHtml(entry.slug);
+    var safeSubmitted = escapeHtml(entry.submitted_at || "");
+
+    var avatarHtml = "";
+    if (entry.logo && /^https?:\/\//i.test(entry.logo)) {
+      avatarHtml =
+        '<img src="' +
+        escapeHtml(entry.logo) +
+        '" alt="' +
+        safeName +
+        ' logo" class="h-10 w-10 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1 dark:border-slate-700 dark:bg-slate-800" loading="lazy">';
+    } else {
+      avatarHtml =
+        '<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ' +
+        safeGradient +
+        ' text-xs font-extrabold text-white shadow-sm">' +
+        safeInitials +
+        "</div>";
+    }
+
+    var ossBadge = entry.open_source
+      ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">OSS</span>'
+      : "";
+
+    var tagsHtml = "";
+    if (Array.isArray(entry.tags)) {
+      tagsHtml = entry.tags
+        .map(function (t) {
+          return (
+            '<span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">#' +
+            escapeHtml(t) +
+            "</span>"
+          );
+        })
+        .join("");
+    }
+
+    return (
+      '<article data-slug="' +
+      safeSlug +
+      '" data-name="' +
+      safeName +
+      '" data-category="' +
+      safeCategorySlug +
+      '" data-pricing="' +
+      safePricing +
+      '" data-oss="' +
+      (entry.open_source ? "true" : "false") +
+      '" data-featured="' +
+      (entry.featured ? "1" : "0") +
+      '" data-submitted="' +
+      safeSubmitted +
+      '" class="group relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-500/50">' +
+      "<div>" +
+      '<div class="flex items-start justify-between gap-3">' +
+      '<div class="flex min-w-0 items-center gap-3">' +
+      avatarHtml +
+      '<div class="min-w-0">' +
+      '<h3 class="truncate text-base font-bold text-slate-900 transition-colors group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">' +
+      '<a href="' +
+      safePath +
+      '" class="after:absolute after:inset-0 focus:outline-none">' +
+      safeName +
+      "</a>" +
+      "</h3>" +
+      '<p class="truncate text-xs font-medium text-slate-500 dark:text-slate-400">' +
+      safeDomain +
+      "</p>" +
+      "</div>" +
+      "</div>" +
+      '<div class="relative z-10 flex shrink-0 items-center gap-1.5">' +
+      ossBadge +
+      '<a href="' +
+      safeUrl +
+      '" target="_blank" rel="noopener noreferrer" aria-label="Visit ' +
+      safeName +
+      '" title="Visit ' +
+      safeName +
+      '" class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-400 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600 sm:h-8 sm:w-8 sm:rounded-lg dark:border-slate-700 dark:hover:border-indigo-500/50 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-400">' +
+      '<svg class="h-4 w-4 sm:h-3.5 sm:w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">' +
+      '<path fill-rule="evenodd" d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z" clip-rule="evenodd"/>' +
+      "</svg>" +
+      "</a>" +
+      "</div>" +
+      "</div>" +
+      '<p class="mt-3 line-clamp-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">' +
+      safeTagline +
+      "</p>" +
+      '<div class="mt-4 flex flex-wrap gap-1.5">' +
+      tagsHtml +
+      "</div>" +
+      "</div>" +
+      '<div class="mt-5 flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs dark:border-slate-800">' +
+      '<a href="/category/' +
+      safeCategorySlug +
+      '/" class="relative z-10 font-semibold text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400">' +
+      safeCategory +
+      "</a>" +
+      '<span class="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">' +
+      safePricing +
+      "</span>" +
+      "</div>" +
+      "</article>"
+    );
+  }
+
+  // Homepage instant search, multi-facet filtering, sorting & hybrid pagination
   function initDirectoryFilter() {
     var grid = document.getElementById("tools-grid");
     if (!grid) return;
 
+    var categoriesSection = document.getElementById("categories");
     var searchInput = document.getElementById("search-input");
     var clearBtn = document.getElementById("search-clear");
     var pricingFilter = document.getElementById("pricing-filter");
@@ -114,69 +267,53 @@
     var resultsCount = document.getElementById("results-count");
     var emptyState = document.getElementById("empty-state");
     var resetBtn = document.getElementById("reset-filters");
+    var paginationNav = document.getElementById("pagination-nav");
 
-    var cards = Array.prototype.slice.call(grid.querySelectorAll("[data-slug]"));
-    var totalTools = cards.length;
-    var indexBySlug = new Map();
+    var perPage = parseInt(grid.getAttribute("data-per-page") || "18", 10) || 18;
+    var totalCatalogCount = parseInt(grid.getAttribute("data-total-tools") || "0", 10);
 
-    // Seed immediately from server-rendered card data attributes
-    cards.forEach(function (card, idx) {
+    // Snapshot static server-rendered DOM for zero-cost restoration in default view
+    var initialGridHTML = grid.innerHTML;
+    var initialPaginationHTML = paginationNav ? paginationNav.innerHTML : "";
+    var initialPaginationHidden = paginationNav ? paginationNav.classList.contains("hidden") : true;
+    var initialResultsText = resultsCount ? resultsCount.textContent : "";
+
+    // Seed fallback catalog from current page DOM until /search-index.json arrives
+    var staticCards = Array.prototype.slice.call(grid.querySelectorAll("article[data-slug]"));
+    if (!totalCatalogCount) totalCatalogCount = staticCards.length;
+
+    var catalog = staticCards.map(function (card) {
       var slug = card.getAttribute("data-slug") || "";
-      indexBySlug.set(slug, {
-        slug: slug,
-        name: (card.getAttribute("data-name") || "").toLowerCase(),
-        category: card.getAttribute("data-category") || "",
-        pricing: card.getAttribute("data-pricing") || "",
-        openSource: card.getAttribute("data-oss") === "true",
-        featured: card.getAttribute("data-featured") === "1",
-        submittedAt: card.getAttribute("data-submitted") || "",
-        defaultOrder: idx,
-        searchText: (card.getAttribute("data-search") || "").toLowerCase(),
+      var catEl = card.querySelector('a[href^="/category/"]');
+      var visitEl = card.querySelector('a[target="_blank"]');
+      var domainEl = card.querySelector("p.truncate");
+      var taglineEl = card.querySelector("p.line-clamp-2");
+      var tagEls = Array.prototype.slice.call(card.querySelectorAll("span"));
+      var tags = [];
+      tagEls.forEach(function (el) {
+        var txt = (el.textContent || "").trim();
+        if (txt.charAt(0) === "#") tags.push(txt.slice(1));
       });
+      var name = card.getAttribute("data-name") || "";
+      return {
+        name: name,
+        slug: slug,
+        url: visitEl ? visitEl.getAttribute("href") || "#" : "#",
+        tagline: taglineEl ? (taglineEl.textContent || "").trim() : "",
+        category: catEl ? (catEl.textContent || "").trim() : "",
+        category_slug: card.getAttribute("data-category") || "",
+        tags: tags,
+        pricing: card.getAttribute("data-pricing") || "",
+        open_source: card.getAttribute("data-oss") === "true",
+        featured: card.getAttribute("data-featured") === "1",
+        initials: name.slice(0, 2).toUpperCase(),
+        avatar_gradient: "from-indigo-600 to-cyan-500",
+        domain: domainEl ? (domainEl.textContent || "").trim() : "",
+        path: "/tool/" + slug + "/",
+        submitted_at: card.getAttribute("data-submitted") || "",
+        _search: (card.getAttribute("data-search") || "").toLowerCase(),
+      };
     });
-
-    // Hydrate richer search index asynchronously when available
-    if (typeof window.fetch === "function") {
-      fetch("/search-index.json")
-        .then(function (res) {
-          if (!res.ok) throw new Error("Failed to load search index");
-          return res.json();
-        })
-        .then(function (entries) {
-          if (!Array.isArray(entries)) return;
-          entries.forEach(function (entry) {
-            if (!entry || !entry.slug) return;
-            var existing = indexBySlug.get(entry.slug) || {};
-            var tags = Array.isArray(entry.tags) ? entry.tags.join(" ") : "";
-            var haystack = [
-              entry.name || "",
-              entry.tagline || "",
-              entry.category || "",
-              entry.domain || "",
-              entry.pricing || "",
-              tags,
-            ]
-              .join(" ")
-              .toLowerCase();
-
-            indexBySlug.set(entry.slug, {
-              slug: entry.slug,
-              name: (entry.name || existing.name || "").toLowerCase(),
-              category: entry.category_slug || "",
-              pricing: entry.pricing || "",
-              openSource: Boolean(entry.open_source),
-              featured: Boolean(entry.featured),
-              submittedAt: existing.submittedAt || "",
-              defaultOrder: typeof existing.defaultOrder === "number" ? existing.defaultOrder : 9999,
-              searchText: haystack,
-            });
-          });
-          applyFilters(false);
-        })
-        .catch(function () {
-          // Graceful fallback to DOM data attributes already seeded above
-        });
-    }
 
     var state = {
       q: "",
@@ -184,6 +321,7 @@
       pricing: "all",
       oss: false,
       sort: "newest",
+      page: 1,
     };
 
     // Restore initial state from URL query parameters
@@ -209,13 +347,50 @@
       }
       if (params.has("sort")) {
         var sortParam = (params.get("sort") || "").trim();
-        if (sortParam === "featured" || sortParam === "newest" || sortParam === "name") {
+        if (sortParam === "newest" || sortParam === "featured" || sortParam === "name") {
           state.sort = sortParam;
           if (sortSelect) sortSelect.value = sortParam;
         }
       }
+      if (params.has("page")) {
+        var pageParam = parseInt(params.get("page") || "1", 10);
+        if (!isNaN(pageParam) && pageParam > 0) state.page = pageParam;
+      }
     } catch (e) {
       // Ignore malformed URLs
+    }
+
+    function isDefaultView() {
+      return (
+        !state.q &&
+        state.category === "all" &&
+        state.pricing === "all" &&
+        !state.oss &&
+        state.sort === "newest"
+      );
+    }
+
+    // Hydrate full catalog search index asynchronously
+    if (typeof window.fetch === "function") {
+      fetch("/search-index.json")
+        .then(function (res) {
+          if (!res.ok) throw new Error("Failed to load search index");
+          return res.json();
+        })
+        .then(function (entries) {
+          if (!Array.isArray(entries) || !entries.length) return;
+          catalog = entries.map(function (entry) {
+            entry._search = buildSearchHaystack(entry);
+            return entry;
+          });
+          totalCatalogCount = catalog.length;
+          if (!isDefaultView()) {
+            applyFilters(false);
+          }
+        })
+        .catch(function () {
+          // Graceful fallback to DOM-seeded catalog
+        });
     }
 
     function syncCategoryButtons() {
@@ -299,35 +474,76 @@
       }
     }
 
-    function sortCards() {
-      var sorted = cards.slice().sort(function (a, b) {
-        var metaA = indexBySlug.get(a.getAttribute("data-slug") || "") || {};
-        var metaB = indexBySlug.get(b.getAttribute("data-slug") || "") || {};
+    function renderClientPagination(totalItems, totalPages, currentPage) {
+      if (!paginationNav) return;
+      if (totalItems === 0 || totalPages <= 1) {
+        paginationNav.innerHTML = "";
+        paginationNav.classList.add("hidden");
+        return;
+      }
 
-        if (state.sort === "name") {
-          return (metaA.name || "").localeCompare(metaB.name || "");
-        }
-        if (state.sort === "featured") {
-          if (Boolean(metaA.featured) !== Boolean(metaB.featured)) {
-            return metaB.featured ? 1 : -1;
-          }
-          if (metaA.submittedAt !== metaB.submittedAt) {
-            return (metaB.submittedAt || "").localeCompare(metaA.submittedAt || "");
-          }
-          return (metaA.name || "").localeCompare(metaB.name || "");
-        }
-        // "newest": restore default server order (submitted desc, name asc)
-        if (metaA.submittedAt !== metaB.submittedAt) {
-          return (metaB.submittedAt || "").localeCompare(metaA.submittedAt || "");
-        }
-        return (metaA.defaultOrder || 0) - (metaB.defaultOrder || 0);
-      });
+      var buttons = "";
+      if (currentPage > 1) {
+        buttons +=
+          '<button type="button" data-client-page="' +
+          (currentPage - 1) +
+          '" class="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-500">&larr; Prev</button>';
+      } else {
+        buttons +=
+          '<span aria-disabled="true" class="inline-flex min-h-[40px] cursor-not-allowed items-center gap-1 rounded-xl border border-slate-200/60 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-600">&larr; Prev</span>';
+      }
 
-      var frag = document.createDocumentFragment();
-      sorted.forEach(function (card) {
-        frag.appendChild(card);
+      for (var p = 1; p <= totalPages; p++) {
+        if (p === currentPage) {
+          buttons +=
+            '<span aria-current="page" class="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-sm dark:bg-indigo-500">' +
+            p +
+            "</span>";
+        } else {
+          buttons +=
+            '<button type="button" data-client-page="' +
+            p +
+            '" class="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-500">' +
+            p +
+            "</button>";
+        }
+      }
+
+      if (currentPage < totalPages) {
+        buttons +=
+          '<button type="button" data-client-page="' +
+          (currentPage + 1) +
+          '" class="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-500">Next &rarr;</button>';
+      } else {
+        buttons +=
+          '<span aria-disabled="true" class="inline-flex min-h-[40px] cursor-not-allowed items-center gap-1 rounded-xl border border-slate-200/60 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-600">Next &rarr;</span>';
+      }
+
+      paginationNav.innerHTML =
+        '<div class="flex flex-col items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:flex-row dark:border-slate-800 dark:bg-slate-900">' +
+        '<p class="text-xs font-semibold text-slate-500 dark:text-slate-400">Page <span class="text-slate-900 dark:text-white">' +
+        currentPage +
+        '</span> of <span class="text-slate-900 dark:text-white">' +
+        totalPages +
+        "</span></p>" +
+        '<div class="flex flex-wrap items-center justify-center gap-1.5">' +
+        buttons +
+        "</div>" +
+        "</div>";
+      paginationNav.classList.remove("hidden");
+
+      paginationNav.querySelectorAll("button[data-client-page]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var nextPage = parseInt(btn.getAttribute("data-client-page") || "1", 10);
+          if (!isNaN(nextPage) && nextPage > 0) {
+            state.page = nextPage;
+            applyFilters(true);
+            if (categoriesSection && typeof categoriesSection.scrollIntoView === "function") {
+              categoriesSection.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+          }
+        });
       });
-      grid.appendChild(frag);
     }
 
     function syncUrl() {
@@ -338,6 +554,7 @@
       if (state.pricing && state.pricing !== "all") params.set("pricing", state.pricing);
       if (state.oss) params.set("oss", "1");
       if (state.sort && state.sort !== "newest") params.set("sort", state.sort);
+      if (!isDefaultView() && state.page > 1) params.set("page", String(state.page));
 
       var query = params.toString();
       var nextUrl = window.location.pathname + (query ? "?" + query : "") + window.location.hash;
@@ -345,41 +562,75 @@
     }
 
     function applyFilters(updateUrl) {
-      sortCards();
+      var hasActiveFilter =
+        Boolean(state.q) || state.category !== "all" || state.pricing !== "all" || state.oss;
+
+      if (isDefaultView()) {
+        grid.innerHTML = initialGridHTML;
+        grid.classList.remove("hidden");
+        if (featuredSection) featuredSection.classList.remove("hidden");
+        if (emptyState) emptyState.classList.add("hidden");
+        if (clearBtn) clearBtn.classList.add("hidden");
+        if (resultsCount) resultsCount.textContent = initialResultsText;
+        if (paginationNav) {
+          paginationNav.innerHTML = initialPaginationHTML;
+          paginationNav.classList.toggle("hidden", initialPaginationHidden);
+        }
+        syncCategoryButtons();
+        syncOssButton();
+        if (updateUrl) syncUrl();
+        return;
+      }
 
       var tokens = state.q
         .toLowerCase()
         .split(/\s+/)
         .filter(Boolean);
 
-      var visibleCount = 0;
-
-      cards.forEach(function (card) {
-        var slug = card.getAttribute("data-slug") || "";
-        var meta = indexBySlug.get(slug);
-        if (!meta) return;
-
-        var matchesCategory = state.category === "all" || meta.category === state.category;
-        var matchesPricing = state.pricing === "all" || meta.pricing === state.pricing;
-        var matchesOss = !state.oss || meta.openSource;
-        var matchesQuery = true;
-
+      var filtered = catalog.filter(function (entry) {
+        if (state.category !== "all" && entry.category_slug !== state.category) return false;
+        if (state.pricing !== "all" && entry.pricing !== state.pricing) return false;
+        if (state.oss && !entry.open_source) return false;
         if (tokens.length > 0) {
+          var haystack = entry._search || buildSearchHaystack(entry);
           for (var i = 0; i < tokens.length; i++) {
-            if (meta.searchText.indexOf(tokens[i]) === -1) {
-              matchesQuery = false;
-              break;
-            }
+            if (haystack.indexOf(tokens[i]) === -1) return false;
           }
         }
-
-        var visible = matchesCategory && matchesPricing && matchesOss && matchesQuery;
-        card.classList.toggle("hidden", !visible);
-        if (visible) visibleCount++;
+        return true;
       });
 
-      var hasActiveFilter =
-        Boolean(state.q) || state.category !== "all" || state.pricing !== "all" || state.oss;
+      filtered.sort(function (a, b) {
+        if (state.sort === "name") {
+          return (a.name || "").toLowerCase().localeCompare((b.name || "").toLowerCase());
+        }
+        if (state.sort === "featured") {
+          if (Boolean(a.featured) !== Boolean(b.featured)) {
+            return b.featured ? 1 : -1;
+          }
+        }
+        if ((a.submitted_at || "") !== (b.submitted_at || "")) {
+          return (b.submitted_at || "").localeCompare(a.submitted_at || "");
+        }
+        return (a.name || "").toLowerCase().localeCompare((b.name || "").toLowerCase());
+      });
+
+      var totalMatches = filtered.length;
+      var totalPages = Math.max(1, Math.ceil(totalMatches / perPage));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+
+      var startIdx = (state.page - 1) * perPage;
+      var endIdx = Math.min(startIdx + perPage, totalMatches);
+      var pageSlice = filtered.slice(startIdx, endIdx);
+
+      if (pageSlice.length > 0) {
+        grid.innerHTML = pageSlice.map(renderToolCard).join("");
+        grid.classList.remove("hidden");
+      } else {
+        grid.innerHTML = "";
+        grid.classList.add("hidden");
+      }
 
       if (featuredSection) {
         featuredSection.classList.toggle("hidden", hasActiveFilter);
@@ -390,19 +641,25 @@
       }
 
       if (emptyState) {
-        emptyState.classList.toggle("hidden", visibleCount > 0);
+        emptyState.classList.toggle("hidden", totalMatches > 0);
       }
 
       if (resultsCount) {
-        if (hasActiveFilter) {
+        if (totalMatches === 0) {
+          resultsCount.textContent = "Showing 0 of " + totalCatalogCount + " tools";
+        } else if (totalPages > 1) {
           resultsCount.textContent =
-            "Showing " + visibleCount + " of " + totalTools + (totalTools === 1 ? " tool" : " tools");
+            "Showing " + (startIdx + 1) + "\u2013" + endIdx + " of " + totalMatches + (hasActiveFilter ? " matching tools" : " tools");
+        } else if (hasActiveFilter) {
+          resultsCount.textContent =
+            "Showing " + totalMatches + " of " + totalCatalogCount + (totalCatalogCount === 1 ? " tool" : " tools");
         } else {
           resultsCount.textContent =
-            "Showing all " + totalTools + (totalTools === 1 ? " tool" : " tools");
+            "Showing all " + totalMatches + (totalMatches === 1 ? " tool" : " tools");
         }
       }
 
+      renderClientPagination(totalMatches, totalPages, state.page);
       syncCategoryButtons();
       syncOssButton();
 
@@ -417,6 +674,7 @@
       state.pricing = "all";
       state.oss = false;
       state.sort = "newest";
+      state.page = 1;
       if (searchInput) searchInput.value = "";
       if (pricingFilter) pricingFilter.value = "all";
       if (sortSelect) sortSelect.value = "newest";
@@ -426,6 +684,7 @@
     if (searchInput) {
       searchInput.addEventListener("input", function () {
         state.q = searchInput.value.trim();
+        state.page = 1;
         applyFilters(true);
       });
     }
@@ -433,13 +692,15 @@
     if (pricingFilter) {
       pricingFilter.addEventListener("change", function () {
         state.pricing = pricingFilter.value || "all";
+        state.page = 1;
         applyFilters(true);
       });
     }
 
     if (sortSelect) {
       sortSelect.addEventListener("change", function () {
-        state.sort = sortSelect.value || "featured";
+        state.sort = sortSelect.value || "newest";
+        state.page = 1;
         applyFilters(true);
       });
     }
@@ -447,6 +708,7 @@
     if (clearBtn) {
       clearBtn.addEventListener("click", function () {
         state.q = "";
+        state.page = 1;
         if (searchInput) {
           searchInput.value = "";
           searchInput.focus();
@@ -458,6 +720,7 @@
     if (ossFilter) {
       ossFilter.addEventListener("click", function () {
         state.oss = !state.oss;
+        state.page = 1;
         applyFilters(true);
       });
     }
@@ -465,6 +728,7 @@
     categoryButtons.forEach(function (btn) {
       btn.addEventListener("click", function () {
         state.category = btn.getAttribute("data-category") || "all";
+        state.page = 1;
         applyFilters(true);
       });
     });
@@ -488,6 +752,7 @@
       } else if (event.key === "Escape" && document.activeElement === searchInput) {
         if (state.q) {
           state.q = "";
+          state.page = 1;
           searchInput.value = "";
           applyFilters(true);
         } else {
