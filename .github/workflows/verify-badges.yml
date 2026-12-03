@@ -1,0 +1,154 @@
+name: Verify ToolVane Badges
+
+on:
+  schedule:
+    - cron: "0 5 * * *" # Daily at 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  verify-badges:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Scan tool websites and GitHub READMEs for ToolVane backlinks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node << 'EOF'
+          const fs = require("fs");
+          const path = require("path");
+
+          function containsToolVaneBacklink(text, slug) {
+            if (!text) return false;
+            const lower = text.toLowerCase();
+            return (
+              lower.includes(`vane.toolsaid.com/tool/${slug.toLowerCase()}`) ||
+              lower.includes("vane.toolsaid.com/static/badge")
+            );
+          }
+
+          async function checkWebsite(url, slug) {
+            try {
+              const res = await fetch(url, {
+                redirect: "follow",
+                signal: AbortSignal.timeout(12000),
+                headers: {
+                  "User-Agent": "ToolVane-BadgeVerifier/1.0 (+https://vane.toolsaid.com)",
+                  Accept: "text/html,application/xhtml+xml,*/*",
+                },
+              });
+              if (!res.ok) return false;
+              const html = await res.text();
+              return containsToolVaneBacklink(html, slug);
+            } catch (err) {
+              console.warn(`Website check failed for ${slug} (${url}): ${err.message}`);
+              return false;
+            }
+          }
+
+          async function checkGitHubReadme(repoUrl, slug) {
+            const match = (repoUrl || "").trim().match(/^https:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git|\/)?$/i);
+            if (!match) return false;
+            const [, owner, repo] = match;
+            try {
+              const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/readme`, {
+                signal: AbortSignal.timeout(12000),
+                headers: {
+                  Accept: "application/vnd.github+json",
+                  Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                  "User-Agent": "ToolVane-BadgeVerifier/1.0",
+                },
+              });
+              if (!res.ok) return false;
+              const data = await res.json();
+              if (!data.content) return false;
+              const decoded = Buffer.from(data.content, "base64").toString("utf8");
+              return containsToolVaneBacklink(decoded, slug);
+            } catch (err) {
+              console.warn(`README check failed for ${slug}: ${err.message}`);
+              return false;
+            }
+          }
+
+          async function run() {
+            const dir = "data/tools";
+            const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+            const verified = {};
+            const today = new Date().toISOString().slice(0, 10);
+
+            for (const file of files) {
+              const tool = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+              let source = "";
+
+              if (await checkWebsite(tool.url, tool.slug)) {
+                source = "website";
+              } else if (tool.repo_url && (await checkGitHubReadme(tool.repo_url, tool.slug))) {
+                source = "github-readme";
+              }
+
+              if (source) {
+                verified[tool.slug] = {
+                  verified: true,
+                  source,
+                  checked_at: today,
+                };
+                console.log(`VERIFIED ${tool.slug} via ${source}`);
+              }
+            }
+
+            const sorted = {};
+            for (const key of Object.keys(verified).sort()) {
+              sorted[key] = verified[key];
+            }
+            fs.writeFileSync("data/verified-badges.json", JSON.stringify(sorted, null, 2) + "\n", "utf8");
+            console.log(`Total verified tools: ${Object.keys(sorted).length}`);
+          }
+
+          run().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
+
+      - name: Verify Go SSG build with updated verification data
+        run: go run ./cmd/build
+
+      - name: Open or update Pull Request if verification status changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet data/verified-badges.json; then
+            echo "No changes to data/verified-badges.json."
+            exit 0
+          fi
+
+          BRANCH="chore/verify-badges"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add data/verified-badges.json
+          git commit -m "chore(data): update verified badge statuses"
+          git push --force origin "$BRANCH"
+
+          EXISTING=$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url')
+          if [ -z "$EXISTING" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore(data): update verified ToolVane badges" \
+              --body "Automated daily verification of ToolVane embeddable backlinks into \`data/verified-badges.json\`."
+          else
+            echo "Updated existing PR: $EXISTING"
+          fi

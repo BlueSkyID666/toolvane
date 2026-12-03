@@ -54,6 +54,7 @@ type Tool struct {
 	Tags           []string `json:"tags"`
 	AlternativesTo []string `json:"alternatives_to,omitempty"`
 	Featured       bool     `json:"featured"`
+	Verified       bool     `json:"verified,omitempty"`
 	Logo           string   `json:"logo,omitempty"`
 	SubmittedAt    string   `json:"submitted_at"`
 
@@ -76,6 +77,13 @@ type GitHubStat struct {
 	Stars     int    `json:"stars"`
 	License   string `json:"license"`
 	UpdatedAt string `json:"updated_at"`
+}
+
+// VerifiedBadge records an automatically verified ToolVane backlink from data/verified-badges.json.
+type VerifiedBadge struct {
+	Verified  bool   `json:"verified"`
+	Source    string `json:"source,omitempty"`
+	CheckedAt string `json:"checked_at,omitempty"`
 }
 
 // AlternativeLink links a tool to an "/alternatives/<slug>/" SEO page.
@@ -119,6 +127,7 @@ type SearchEntry struct {
 	Pricing        string   `json:"pricing"`
 	OpenSource     bool     `json:"open_source"`
 	Featured       bool     `json:"featured"`
+	Verified       bool     `json:"verified,omitempty"`
 	Logo           string   `json:"logo,omitempty"`
 	Initials       string   `json:"initials"`
 	AvatarGradient string   `json:"avatar_gradient"`
@@ -274,6 +283,7 @@ type SitemapURL struct {
 type buildConfig struct {
 	DataDir      string
 	StatsPath    string
+	VerifiedPath string
 	TemplatesDir string
 	StaticDir    string
 	OutDir       string
@@ -312,6 +322,7 @@ func main() {
 	var cfg buildConfig
 	flag.StringVar(&cfg.DataDir, "data", "data/tools", "Directory containing tool JSON files")
 	flag.StringVar(&cfg.StatsPath, "stats", "data/github-stats.json", "Optional JSON file with cached GitHub star counts")
+	flag.StringVar(&cfg.VerifiedPath, "verified", "data/verified-badges.json", "Optional JSON file with verified backlink statuses")
 	flag.StringVar(&cfg.TemplatesDir, "templates", "templates", "Directory containing HTML templates")
 	flag.StringVar(&cfg.StaticDir, "static", "static", "Directory containing static assets")
 	flag.StringVar(&cfg.OutDir, "out", "dist", "Output directory for generated static site")
@@ -358,6 +369,10 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 	}
 
 	if err := applyGitHubStats(cfg.StatsPath, tools, categories); err != nil {
+		return stats, err
+	}
+
+	if err := applyVerifiedBadges(cfg.VerifiedPath, tools, categories); err != nil {
 		return stats, err
 	}
 
@@ -489,7 +504,7 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 
 		badgeImgURL := site.BaseURL + "/static/badge.svg"
 		badgeMarkdown := fmt.Sprintf("[![Featured on ToolVane](%s)](%s)", badgeImgURL, tool.CanonicalURL)
-		badgeHTML := fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer"><img src="%s" alt="Featured on ToolVane" width="210" height="44" /></a>`, tool.CanonicalURL, badgeImgURL)
+		badgeHTML := fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer"><img src="%s" alt="Featured on ToolVane" width="220" height="50" /></a>`, tool.CanonicalURL, badgeImgURL)
 
 		toolData := ToolPageData{
 			Site: site,
@@ -1194,6 +1209,37 @@ func applyGitHubStats(statsPath string, tools []Tool, categories []Category) err
 	return nil
 }
 
+func applyVerifiedBadges(verifiedPath string, tools []Tool, categories []Category) error {
+	if strings.TrimSpace(verifiedPath) == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(verifiedPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read verified badges %q: %w", verifiedPath, err)
+	}
+	var verifiedMap map[string]VerifiedBadge
+	if err := json.Unmarshal(raw, &verifiedMap); err != nil {
+		return fmt.Errorf("parse verified badges %q: %w", verifiedPath, err)
+	}
+	for i := range tools {
+		if vb, ok := verifiedMap[tools[i].Slug]; ok && vb.Verified {
+			tools[i].Verified = true
+		}
+	}
+	for ci := range categories {
+		for ti := range categories[ci].Tools {
+			slug := categories[ci].Tools[ti].Slug
+			if vb, ok := verifiedMap[slug]; ok && vb.Verified {
+				categories[ci].Tools[ti].Verified = true
+			}
+		}
+	}
+	return nil
+}
+
 func buildAlternativeGroups(tools []Tool, baseURL string) ([]AlternativeGroup, error) {
 	altMap := make(map[string]*AlternativeGroup)
 	for _, t := range tools {
@@ -1496,6 +1542,7 @@ func writeSearchIndex(outPath string, tools []Tool) error {
 			Pricing:        t.Pricing,
 			OpenSource:     t.OpenSource,
 			Featured:       t.Featured,
+			Verified:       t.Verified,
 			Logo:           t.Logo,
 			Initials:       t.Initials,
 			AvatarGradient: t.AvatarGradient,

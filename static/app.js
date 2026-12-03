@@ -287,6 +287,15 @@
         .join("");
     }
 
+    var verifiedHtml = "";
+    if (entry.verified) {
+      verifiedHtml =
+        '<svg class="relative z-10 h-4 w-4 shrink-0 text-emerald-500" viewBox="0 0 20 20" fill="currentColor" aria-label="Verified" role="img">' +
+        "<title>Verified on ToolVane</title>" +
+        '<path fill-rule="evenodd" d="M16.403 12.652a3 3 0 000-5.304 3 3 0 00-3.75-3.751 3 3 0 00-5.305 0 3 3 0 00-3.751 3.75 3 3 0 000 5.305 3 3 0 003.75 3.751 3 3 0 005.305 0 3 3 0 003.751-3.75zm-2.546-4.46a.75.75 0 00-1.214-.883l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd"/>' +
+        "</svg>";
+    }
+
     return (
       '<article data-slug="' +
       safeSlug +
@@ -308,12 +317,13 @@
       '<div class="flex min-w-0 items-center gap-3">' +
       avatarHtml +
       '<div class="min-w-0">' +
-      '<h3 class="truncate text-base font-bold text-slate-900 transition-colors group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">' +
+      '<h3 class="flex items-center gap-1 text-base font-bold text-slate-900 transition-colors group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">' +
       '<a href="' +
       safePath +
-      '" class="after:absolute after:inset-0 focus:outline-none">' +
+      '" class="min-w-0 truncate after:absolute after:inset-0 focus:outline-none">' +
       safeName +
       "</a>" +
+      verifiedHtml +
       "</h3>" +
       '<p class="truncate text-xs font-medium text-slate-500 dark:text-slate-400">' +
       safeDomain +
@@ -1025,6 +1035,88 @@
     });
   }
 
+  // Interactive Dark / Light / Auto embeddable badge picker on tool detail pages
+  function initBadgePicker() {
+    var section = document.getElementById("badge-section");
+    if (!section) return;
+
+    var toolUrl = section.getAttribute("data-tool-url") || "";
+    var baseUrl = (section.getAttribute("data-base-url") || "").replace(/\/+$/, "");
+    var version = section.getAttribute("data-asset-version") || "";
+    if (!toolUrl || !baseUrl) return;
+
+    var buttons = Array.prototype.slice.call(section.querySelectorAll("[data-badge-theme]"));
+    var lightPreview = document.getElementById("badge-preview-light-img");
+    var darkPreview = document.getElementById("badge-preview-dark-img");
+    var mdPre = document.getElementById("badge-markdown");
+    var htmlPre = document.getElementById("badge-html");
+    if (buttons.length === 0 || !mdPre || !htmlPre) return;
+
+    var activeBtnClasses = ["bg-white", "font-bold", "text-slate-900", "shadow-sm", "dark:bg-slate-950", "dark:text-white"];
+    var inactiveBtnClasses = ["font-semibold", "text-slate-600", "hover:text-slate-900", "dark:text-slate-300", "dark:hover:text-white"];
+
+    var suffix = version ? "?v=" + encodeURIComponent(version) : "";
+    var darkSrc = baseUrl + "/static/badge.svg";
+    var lightSrc = baseUrl + "/static/badge-light.svg";
+
+    function applyTheme(mode) {
+      buttons.forEach(function (btn) {
+        var isSelected = btn.getAttribute("data-badge-theme") === mode;
+        btn.setAttribute("aria-pressed", isSelected ? "true" : "false");
+        activeBtnClasses.forEach(function (c) {
+          btn.classList.toggle(c, isSelected);
+        });
+        inactiveBtnClasses.forEach(function (c) {
+          btn.classList.toggle(c, !isSelected);
+        });
+      });
+
+      if (lightPreview) {
+        lightPreview.src = (mode === "dark" ? "/static/badge.svg" : "/static/badge-light.svg") + suffix;
+      }
+      if (darkPreview) {
+        darkPreview.src = (mode === "light" ? "/static/badge-light.svg" : "/static/badge.svg") + suffix;
+      }
+
+      if (mode === "light") {
+        mdPre.textContent = "[![Featured on ToolVane](" + lightSrc + ")](" + toolUrl + ")";
+        htmlPre.textContent =
+          '<a href="' +
+          toolUrl +
+          '" target="_blank" rel="noopener noreferrer"><img src="' +
+          lightSrc +
+          '" alt="Featured on ToolVane" width="220" height="50" /></a>';
+      } else if (mode === "auto") {
+        var pictureSnippet =
+          '<a href="' +
+          toolUrl +
+          '" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="' +
+          darkSrc +
+          '" /><img src="' +
+          lightSrc +
+          '" alt="Featured on ToolVane" width="220" height="50" /></picture></a>';
+        mdPre.textContent = pictureSnippet;
+        htmlPre.textContent = pictureSnippet;
+      } else {
+        mdPre.textContent = "[![Featured on ToolVane](" + darkSrc + ")](" + toolUrl + ")";
+        htmlPre.textContent =
+          '<a href="' +
+          toolUrl +
+          '" target="_blank" rel="noopener noreferrer"><img src="' +
+          darkSrc +
+          '" alt="Featured on ToolVane" width="220" height="50" /></a>';
+      }
+    }
+
+    buttons.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        applyTheme(btn.getAttribute("data-badge-theme") || "dark");
+      });
+    });
+
+    applyTheme("dark");
+  }
+
   var booted = false;
   function boot() {
     if (booted) return;
@@ -1032,6 +1124,7 @@
     initThemeToggle();
     initMobileMenu();
     initCopyButtons();
+    initBadgePicker();
     initDirectoryFilter();
     if (!document.getElementById("tools-grid")) {
       initSavedShelf(null);

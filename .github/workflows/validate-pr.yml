@@ -41,3 +41,4 @@ jobs:
           test -s dist/_headers
           test -s dist/static/app.js
           test -s dist/static/badge.svg
+          test -s dist/static/badge-light.svg

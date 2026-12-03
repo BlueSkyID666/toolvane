@@ -16,6 +16,7 @@ func TestRunBuildEndToEnd(t *testing.T) {
 	stats, err := runBuild(buildConfig{
 		DataDir:      filepath.Join(rootDir, "data", "tools"),
 		StatsPath:    filepath.Join(rootDir, "data", "github-stats.json"),
+		VerifiedPath: filepath.Join(rootDir, "data", "verified-badges.json"),
 		TemplatesDir: filepath.Join(rootDir, "templates"),
 		StaticDir:    filepath.Join(rootDir, "static"),
 		OutDir:       outDir,
@@ -51,6 +52,7 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		filepath.Join(outDir, "_headers"),
 		filepath.Join(outDir, "static", "app.js"),
 		filepath.Join(outDir, "static", "badge.svg"),
+		filepath.Join(outDir, "static", "badge-light.svg"),
 		filepath.Join(outDir, "static", "og-image.png"),
 	}
 	for _, f := range expectedFiles {
@@ -423,5 +425,54 @@ func TestValidationRejectsInvalidInputs(t *testing.T) {
 				t.Fatalf("expected error containing %q, got %q", tc.wantError, err.Error())
 			}
 		})
+	}
+}
+
+func TestVerifiedBadgeRendering(t *testing.T) {
+	outDir := t.TempDir()
+	verifiedFile := filepath.Join(t.TempDir(), "verified-badges.json")
+	if err := os.WriteFile(verifiedFile, []byte(`{"toolsaid-typing":{"verified":true,"source":"website","checked_at":"2026-12-04"}}`), 0644); err != nil {
+		t.Fatalf("write verified file: %v", err)
+	}
+
+	rootDir := filepath.Join("..", "..")
+	if _, err := runBuild(buildConfig{
+		DataDir:      filepath.Join(rootDir, "data", "tools"),
+		StatsPath:    filepath.Join(rootDir, "data", "github-stats.json"),
+		VerifiedPath: verifiedFile,
+		TemplatesDir: filepath.Join(rootDir, "templates"),
+		StaticDir:    filepath.Join(rootDir, "static"),
+		OutDir:       outDir,
+		BaseURL:      "https://toolvane.example.com",
+		IndexNowKey:  defaultIndexNowKey,
+	}); err != nil {
+		t.Fatalf("runBuild with verified file failed: %v", err)
+	}
+
+	toolHTMLBytes, err := os.ReadFile(filepath.Join(outDir, "tool", "toolsaid-typing", "index.html"))
+	if err != nil {
+		t.Fatalf("read verified tool html: %v", err)
+	}
+	if !strings.Contains(string(toolHTMLBytes), "Verified Listing") {
+		t.Errorf("expected toolsaid-typing page to contain Verified Listing banner")
+	}
+
+	searchBytes, err := os.ReadFile(filepath.Join(outDir, "search-index.json"))
+	if err != nil {
+		t.Fatalf("read search-index.json: %v", err)
+	}
+	var entries []SearchEntry
+	if err := json.Unmarshal(searchBytes, &entries); err != nil {
+		t.Fatalf("decode search-index.json: %v", err)
+	}
+	foundVerified := false
+	for _, entry := range entries {
+		if entry.Slug == "toolsaid-typing" {
+			foundVerified = entry.Verified
+			break
+		}
+	}
+	if !foundVerified {
+		t.Errorf("expected search-index.json entry for toolsaid-typing to have verified=true")
 	}
 }

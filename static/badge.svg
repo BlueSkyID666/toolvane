@@ -1,18 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="210" height="44" viewBox="0 0 210 44" fill="none" role="img" aria-label="Featured on ToolVane">
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="50" viewBox="0 0 220 50" fill="none" role="img" aria-label="Featured on ToolVane">
   <defs>
-    <linearGradient id="toolvane-bg" x1="0" y1="0" x2="210" y2="44" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0F172A"/>
-      <stop offset="100%" stop-color="#1E293B"/>
+    <linearGradient id="tv-dark-bg" x1="0" y1="0" x2="220" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#162033"/>
     </linearGradient>
-    <linearGradient id="toolvane-accent" x1="9" y1="9" x2="35" y2="35" gradientUnits="userSpaceOnUse">
+    <linearGradient id="tv-accent" x1="10" y1="9" x2="42" y2="41" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#4F46E5"/>
       <stop offset="100%" stop-color="#06B6D4"/>
     </linearGradient>
+    <radialGradient id="tv-glow" cx="26" cy="25" r="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect x="0.75" y="0.75" width="208.5" height="42.5" rx="9.25" fill="url(#toolvane-bg)" stroke="#334155" stroke-width="1.5"/>
-  <rect x="9" y="9" width="26" height="26" rx="6.5" fill="url(#toolvane-accent)"/>
-  <polygon points="29,15 24,24 15,29 20,20" fill="#FFFFFF"/>
-  <circle cx="22" cy="22" r="1.8" fill="#4F46E5"/>
-  <text x="45" y="17" fill="#94A3B8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.5" font-weight="700" letter-spacing="1.1">FEATURED ON</text>
-  <text x="45" y="31.5" fill="#F8FAFC" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" letter-spacing="-0.2">ToolVane</text>
+  <rect x="0.75" y="0.75" width="218.5" height="48.5" rx="11.25" fill="url(#tv-dark-bg)" stroke="#475569" stroke-width="1.25"/>
+  <rect x="1.5" y="1.5" width="217" height="47" rx="10.5" fill="url(#tv-glow)"/>
+  <line x1="12" y1="1.5" x2="208" y2="1.5" stroke="#94A3B8" stroke-opacity="0.22" stroke-width="1"/>
+  <rect x="10" y="9" width="32" height="32" rx="9" fill="url(#tv-accent)"/>
+  <polygon points="32.5,18.5 28.5,27.5 19.5,31.5 23.5,22.5" fill="#FFFFFF"/>
+  <circle cx="26" cy="25" r="2.1" fill="#4F46E5"/>
+  <text x="52" y="19.5" fill="#94A3B8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="8.5" font-weight="700" letter-spacing="1.25">FEATURED ON</text>
+  <text x="52" y="36" fill="#F8FAFC" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="800" letter-spacing="-0.3">ToolVane</text>
+  <line x1="170" y1="12" x2="170" y2="38" stroke="#334155" stroke-width="1"/>
+  <circle cx="195" cy="25" r="10.5" fill="#10B981" fill-opacity="0.16" stroke="#34D399" stroke-opacity="0.5" stroke-width="1.25"/>
+  <path d="M190.5 25.3l3 3 6-6.2" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
