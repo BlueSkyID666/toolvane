@@ -1,0 +1,14 @@
+{
+  "name": "Toolsaid Core",
+  "slug": "toolsaid-core",
+  "url": "https://toolsaid.com",
+  "tagline": "Lightweight privacy-first developer utilities suite for formatting, encoding, and hashing.",
+  "description": "Toolsaid Core bundles everyday developer utilities—JSON/YAML formatting, Base64/URL encoding, JWT inspection, regex testing, and cryptographic hashing—into a fast, offline-ready web toolkit with zero tracking or server uploads.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["utilities", "json", "regex", "jwt", "offline"],
+  "featured": true,
+  "submitted_at": "2026-12-01"
+}

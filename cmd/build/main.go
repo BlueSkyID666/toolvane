@@ -1,0 +1,954 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"flag"
+	"fmt"
+	"html/template"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+var (
+	slugRegex    = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	validPricing = map[string]bool{
+		"Free":        true,
+		"Freemium":    true,
+		"Open Source": true,
+		"Paid":        true,
+	}
+)
+
+// Tool represents a single tool entry stored in data/tools/<slug>.json
+// along with computed fields used during rendering.
+type Tool struct {
+	Name        string   `json:"name"`
+	Slug        string   `json:"slug"`
+	URL         string   `json:"url"`
+	Tagline     string   `json:"tagline"`
+	Description string   `json:"description"`
+	Category    string   `json:"category"`
+	Pricing     string   `json:"pricing"`
+	OpenSource  bool     `json:"open_source"`
+	RepoURL     string   `json:"repo_url"`
+	Tags        []string `json:"tags"`
+	Featured    bool     `json:"featured"`
+	Logo        string   `json:"logo,omitempty"`
+	SubmittedAt string   `json:"submitted_at"`
+
+	// Derived fields populated at build time (ignored during JSON decoding).
+	CategorySlug string `json:"-"`
+	Domain       string `json:"-"`
+	Initials     string `json:"-"`
+	Path         string `json:"-"`
+	CanonicalURL string `json:"-"`
+	SearchText   string `json:"-"`
+}
+
+// Category groups tools belonging to a shared category.
+type Category struct {
+	Name         string
+	Slug         string
+	Count        int
+	Path         string
+	CanonicalURL string
+	Tools        []Tool
+}
+
+// SearchEntry is the compact payload serialized into dist/search-index.json.
+type SearchEntry struct {
+	Name         string   `json:"name"`
+	Slug         string   `json:"slug"`
+	Tagline      string   `json:"tagline"`
+	Category     string   `json:"category"`
+	CategorySlug string   `json:"category_slug"`
+	Tags         []string `json:"tags"`
+	Pricing      string   `json:"pricing"`
+	OpenSource   bool     `json:"open_source"`
+	Featured     bool     `json:"featured"`
+	Domain       string   `json:"domain"`
+	Path         string   `json:"path"`
+}
+
+// SiteConfig holds global site metadata shared across templates.
+type SiteConfig struct {
+	Name        string
+	Tagline     string
+	Description string
+	BaseURL     string
+	RepoURL     string
+	Year        int
+}
+
+// PageMeta holds per-page SEO metadata.
+type PageMeta struct {
+	Title        string
+	Description  string
+	CanonicalURL string
+	OGType       string
+}
+
+// IndexPageData feeds templates/index.html + base.html.
+type IndexPageData struct {
+	Site            SiteConfig
+	Meta            PageMeta
+	JSONLD          template.HTML
+	FeaturedTools   []Tool
+	Tools           []Tool
+	Categories      []Category
+	TotalCount      int
+	OpenSourceCount int
+}
+
+// ToolPageData feeds templates/tool.html + base.html.
+type ToolPageData struct {
+	Site          SiteConfig
+	Meta          PageMeta
+	JSONLD        template.HTML
+	Tool          Tool
+	Categories    []Category
+	RelatedTools  []Tool
+	BadgeMarkdown string
+	BadgeHTML     string
+}
+
+// CategoryPageData feeds templates/category.html + base.html.
+type CategoryPageData struct {
+	Site       SiteConfig
+	Meta       PageMeta
+	JSONLD     template.HTML
+	Category   Category
+	Categories []Category
+}
+
+// SitemapURLSet represents the root <urlset> element in sitemap.xml.
+type SitemapURLSet struct {
+	XMLName xml.Name     `xml:"urlset"`
+	Xmlns   string       `xml:"xmlns,attr"`
+	URLs    []SitemapURL `xml:"url"`
+}
+
+// SitemapURL represents a single <url> entry in sitemap.xml.
+type SitemapURL struct {
+	Loc        string `xml:"loc"`
+	LastMod    string `xml:"lastmod,omitempty"`
+	ChangeFreq string `xml:"changefreq,omitempty"`
+	Priority   string `xml:"priority,omitempty"`
+}
+
+type buildConfig struct {
+	DataDir      string
+	TemplatesDir string
+	StaticDir    string
+	OutDir       string
+	BaseURL      string
+	RepoURL      string
+	ValidateOnly bool
+}
+
+type pageTemplates struct {
+	Index    *template.Template
+	Tool     *template.Template
+	Category *template.Template
+}
+
+type buildStats struct {
+	ToolsCount      int
+	FeaturedCount   int
+	CategoriesCount int
+	Elapsed         time.Duration
+}
+
+func main() {
+	defaultBaseURL := strings.TrimSpace(os.Getenv("SITE_URL"))
+	if defaultBaseURL == "" {
+		defaultBaseURL = "https://vane.toolsaid.com"
+	}
+
+	var cfg buildConfig
+	flag.StringVar(&cfg.DataDir, "data", "data/tools", "Directory containing tool JSON files")
+	flag.StringVar(&cfg.TemplatesDir, "templates", "templates", "Directory containing HTML templates")
+	flag.StringVar(&cfg.StaticDir, "static", "static", "Directory containing static assets")
+	flag.StringVar(&cfg.OutDir, "out", "dist", "Output directory for generated static site")
+	flag.StringVar(&cfg.BaseURL, "base-url", defaultBaseURL, "Canonical base URL for sitemap and meta tags")
+	flag.BoolVar(&cfg.ValidateOnly, "validate-only", false, "Validate tool JSON files without writing output")
+	flag.Parse()
+
+	cfg.RepoURL = "https://github.com/raihaninfo/toolvane"
+
+	stats, err := runBuild(cfg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Build failed:\n%v\n", err)
+		os.Exit(1)
+	}
+
+	if cfg.ValidateOnly {
+		fmt.Printf("Validation succeeded: %d tools (%d featured) across %d categories in %dms\n",
+			stats.ToolsCount, stats.FeaturedCount, stats.CategoriesCount, stats.Elapsed.Milliseconds())
+		return
+	}
+
+	fmt.Printf("ToolVane build complete: %d tools (%d featured), %d categories -> %s (%dms)\n",
+		stats.ToolsCount, stats.FeaturedCount, stats.CategoriesCount, cfg.OutDir, stats.Elapsed.Milliseconds())
+}
+
+func runBuild(cfg buildConfig) (buildStats, error) {
+	start := time.Now()
+	var stats buildStats
+
+	baseURL, err := normalizeBaseURL(cfg.BaseURL)
+	if err != nil {
+		return stats, fmt.Errorf("invalid base-url %q: %w", cfg.BaseURL, err)
+	}
+	cfg.BaseURL = baseURL
+
+	if cfg.RepoURL == "" {
+		cfg.RepoURL = "https://github.com/raihaninfo/toolvane"
+	}
+
+	tools, categories, err := loadAndValidateTools(cfg.DataDir, cfg.BaseURL)
+	if err != nil {
+		return stats, err
+	}
+
+	featuredTools := make([]Tool, 0)
+	openSourceCount := 0
+	for _, t := range tools {
+		if t.Featured {
+			featuredTools = append(featuredTools, t)
+		}
+		if t.OpenSource {
+			openSourceCount++
+		}
+	}
+
+	stats.ToolsCount = len(tools)
+	stats.FeaturedCount = len(featuredTools)
+	stats.CategoriesCount = len(categories)
+
+	if cfg.ValidateOnly {
+		stats.Elapsed = time.Since(start)
+		return stats, nil
+	}
+
+	tmpls, err := parseTemplates(cfg.TemplatesDir)
+	if err != nil {
+		return stats, err
+	}
+
+	if err := prepareOutDir(cfg.OutDir); err != nil {
+		return stats, err
+	}
+
+	if err := copyStaticAssets(cfg.StaticDir, filepath.Join(cfg.OutDir, "static")); err != nil {
+		return stats, err
+	}
+
+	site := SiteConfig{
+		Name:        "ToolVane",
+		Tagline:     "Git-Based Open-Source Tool Directory",
+		Description: "Discover free, open-source, and indie developer tools submitted via GitHub Pull Requests.",
+		BaseURL:     cfg.BaseURL,
+		RepoURL:     cfg.RepoURL,
+		Year:        time.Now().UTC().Year(),
+	}
+
+	// Render homepage: dist/index.html
+	indexJSONLD, err := buildJSONLDScript(map[string]any{
+		"@context":    "https://schema.org",
+		"@type":       "WebSite",
+		"name":        site.Name,
+		"description": site.Description,
+		"url":         site.BaseURL + "/",
+	})
+	if err != nil {
+		return stats, fmt.Errorf("build index JSON-LD: %w", err)
+	}
+
+	indexData := IndexPageData{
+		Site: site,
+		Meta: PageMeta{
+			Title:        "ToolVane — Open-Source & Developer Tool Directory",
+			Description:  site.Description,
+			CanonicalURL: site.BaseURL + "/",
+			OGType:       "website",
+		},
+		JSONLD:          indexJSONLD,
+		FeaturedTools:   featuredTools,
+		Tools:           tools,
+		Categories:      categories,
+		TotalCount:      len(tools),
+		OpenSourceCount: openSourceCount,
+	}
+	if err := renderPage(tmpls.Index, filepath.Join(cfg.OutDir, "index.html"), indexData); err != nil {
+		return stats, err
+	}
+
+	// Render individual tool pages: dist/tool/<slug>/index.html
+	for _, tool := range tools {
+		toolJSONLD, err := buildToolJSONLD(tool)
+		if err != nil {
+			return stats, fmt.Errorf("build JSON-LD for %s: %w", tool.Slug, err)
+		}
+
+		badgeImgURL := site.BaseURL + "/static/badge.svg"
+		badgeMarkdown := fmt.Sprintf("[![Featured on ToolVane](%s)](%s)", badgeImgURL, tool.CanonicalURL)
+		badgeHTML := fmt.Sprintf(`<a href="%s" target="_blank" rel="noopener noreferrer"><img src="%s" alt="Featured on ToolVane" width="210" height="44" /></a>`, tool.CanonicalURL, badgeImgURL)
+
+		toolData := ToolPageData{
+			Site: site,
+			Meta: PageMeta{
+				Title:        fmt.Sprintf("%s — ToolVane", tool.Name),
+				Description:  tool.Tagline,
+				CanonicalURL: tool.CanonicalURL,
+				OGType:       "article",
+			},
+			JSONLD:        toolJSONLD,
+			Tool:          tool,
+			Categories:    categories,
+			RelatedTools:  pickRelatedTools(tool, tools, 3),
+			BadgeMarkdown: badgeMarkdown,
+			BadgeHTML:     badgeHTML,
+		}
+
+		outFile := filepath.Join(cfg.OutDir, "tool", tool.Slug, "index.html")
+		if err := renderPage(tmpls.Tool, outFile, toolData); err != nil {
+			return stats, err
+		}
+	}
+
+	// Render category pages: dist/category/<slug>/index.html
+	for _, cat := range categories {
+		catJSONLD, err := buildJSONLDScript(map[string]any{
+			"@context":    "https://schema.org",
+			"@type":       "CollectionPage",
+			"name":        cat.Name + " Tools — ToolVane",
+			"description": fmt.Sprintf("Browse %d curated %s tools on ToolVane.", cat.Count, cat.Name),
+			"url":         cat.CanonicalURL,
+		})
+		if err != nil {
+			return stats, fmt.Errorf("build JSON-LD for category %s: %w", cat.Slug, err)
+		}
+
+		catData := CategoryPageData{
+			Site: site,
+			Meta: PageMeta{
+				Title:        fmt.Sprintf("%s Tools — ToolVane", cat.Name),
+				Description:  fmt.Sprintf("Explore %d curated %s tools on ToolVane.", cat.Count, cat.Name),
+				CanonicalURL: cat.CanonicalURL,
+				OGType:       "website",
+			},
+			JSONLD:     catJSONLD,
+			Category:   cat,
+			Categories: categories,
+		}
+
+		outFile := filepath.Join(cfg.OutDir, "category", cat.Slug, "index.html")
+		if err := renderPage(tmpls.Category, outFile, catData); err != nil {
+			return stats, err
+		}
+	}
+
+	// Write dist/search-index.json
+	if err := writeSearchIndex(filepath.Join(cfg.OutDir, "search-index.json"), tools); err != nil {
+		return stats, err
+	}
+
+	// Write dist/sitemap.xml
+	if err := writeSitemap(filepath.Join(cfg.OutDir, "sitemap.xml"), site.BaseURL, tools, categories); err != nil {
+		return stats, err
+	}
+
+	// Write dist/robots.txt
+	robots := fmt.Sprintf("User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", site.BaseURL)
+	if err := os.WriteFile(filepath.Join(cfg.OutDir, "robots.txt"), []byte(robots), 0644); err != nil {
+		return stats, fmt.Errorf("write robots.txt: %w", err)
+	}
+
+	// Write dist/_headers for Cloudflare Pages
+	headers := `/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/static/*
+  Cache-Control: public, max-age=86400
+
+/search-index.json
+  Cache-Control: public, max-age=300
+`
+	if err := os.WriteFile(filepath.Join(cfg.OutDir, "_headers"), []byte(headers), 0644); err != nil {
+		return stats, fmt.Errorf("write _headers: %w", err)
+	}
+
+	stats.Elapsed = time.Since(start)
+	return stats, nil
+}
+
+func normalizeBaseURL(raw string) (string, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if err := validateHTTPURL(trimmed); err != nil {
+		return "", err
+	}
+	return trimmed, nil
+}
+
+func loadAndValidateTools(dataDir, baseURL string) ([]Tool, []Category, error) {
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read data directory %q: %w", dataDir, err)
+	}
+
+	var validationErrs []string
+	tools := make([]Tool, 0, len(entries))
+	seenSlugs := make(map[string]string)
+	seenURLs := make(map[string]string)
+	categoryNamesBySlug := make(map[string]string)
+
+	for _, entry := range entries {
+		name := entry.Name()
+		fullPath := filepath.Join(dataDir, name)
+
+		if entry.IsDir() {
+			validationErrs = append(validationErrs, fmt.Sprintf("%s: subdirectories are not allowed inside %s", name, dataDir))
+			continue
+		}
+		if name == ".gitkeep" {
+			continue
+		}
+		if filepath.Ext(name) != ".json" {
+			validationErrs = append(validationErrs, fmt.Sprintf("%s: expected a .json file", name))
+			continue
+		}
+
+		tool, errs := decodeAndValidateToolFile(fullPath, name, baseURL)
+		if len(errs) > 0 {
+			for _, e := range errs {
+				validationErrs = append(validationErrs, fmt.Sprintf("%s: %s", name, e))
+			}
+			continue
+		}
+
+		if prevFile, exists := seenSlugs[tool.Slug]; exists {
+			validationErrs = append(validationErrs, fmt.Sprintf("%s: duplicate slug %q (already used in %s)", name, tool.Slug, prevFile))
+			continue
+		}
+		seenSlugs[tool.Slug] = name
+
+		normURL := normalizeComparableURL(tool.URL)
+		if prevFile, exists := seenURLs[normURL]; exists {
+			validationErrs = append(validationErrs, fmt.Sprintf("%s: duplicate url %q (already used in %s)", name, tool.URL, prevFile))
+			continue
+		}
+		seenURLs[normURL] = name
+
+		if prevCat, exists := categoryNamesBySlug[tool.CategorySlug]; exists && prevCat != tool.Category {
+			validationErrs = append(validationErrs, fmt.Sprintf("%s: category %q collides on slug %q with existing category %q", name, tool.Category, tool.CategorySlug, prevCat))
+			continue
+		}
+		categoryNamesBySlug[tool.CategorySlug] = tool.Category
+
+		tools = append(tools, tool)
+	}
+
+	if len(validationErrs) > 0 {
+		return nil, nil, errors.New(strings.Join(validationErrs, "\n"))
+	}
+
+	if len(tools) == 0 {
+		return nil, nil, fmt.Errorf("no tool JSON files found in %s", dataDir)
+	}
+
+	// Deterministic sort: Featured desc, SubmittedAt desc, Name asc.
+	sort.Slice(tools, func(i, j int) bool {
+		if tools[i].Featured != tools[j].Featured {
+			return tools[i].Featured
+		}
+		if tools[i].SubmittedAt != tools[j].SubmittedAt {
+			return tools[i].SubmittedAt > tools[j].SubmittedAt
+		}
+		return strings.ToLower(tools[i].Name) < strings.ToLower(tools[j].Name)
+	})
+
+	catMap := make(map[string]*Category)
+	for _, t := range tools {
+		cat, exists := catMap[t.CategorySlug]
+		if !exists {
+			catPath := "/category/" + t.CategorySlug + "/"
+			cat = &Category{
+				Name:         t.Category,
+				Slug:         t.CategorySlug,
+				Path:         catPath,
+				CanonicalURL: baseURL + catPath,
+			}
+			catMap[t.CategorySlug] = cat
+		}
+		cat.Tools = append(cat.Tools, t)
+		cat.Count = len(cat.Tools)
+	}
+
+	categories := make([]Category, 0, len(catMap))
+	for _, cat := range catMap {
+		categories = append(categories, *cat)
+	}
+	sort.Slice(categories, func(i, j int) bool {
+		return strings.ToLower(categories[i].Name) < strings.ToLower(categories[j].Name)
+	})
+
+	return tools, categories, nil
+}
+
+func decodeAndValidateToolFile(path, filename, baseURL string) (Tool, []string) {
+	var errs []string
+	var tool Tool
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return tool, []string{fmt.Sprintf("read file: %v", err)}
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&tool); err != nil {
+		return tool, []string{fmt.Sprintf("invalid JSON: %v", err)}
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return tool, []string{"unexpected trailing JSON data"}
+	}
+
+	tool.Name = strings.TrimSpace(tool.Name)
+	tool.Slug = strings.TrimSpace(tool.Slug)
+	tool.Tagline = strings.TrimSpace(tool.Tagline)
+	tool.Description = strings.TrimSpace(tool.Description)
+	tool.URL = strings.TrimSpace(tool.URL)
+	tool.RepoURL = strings.TrimSpace(tool.RepoURL)
+	tool.Category = strings.TrimSpace(tool.Category)
+	tool.Pricing = strings.TrimSpace(tool.Pricing)
+	tool.Logo = strings.TrimSpace(tool.Logo)
+	tool.SubmittedAt = strings.TrimSpace(tool.SubmittedAt)
+
+	if nameLen := utf8.RuneCountInString(tool.Name); nameLen < 1 || nameLen > 80 {
+		errs = append(errs, "name must be between 1 and 80 characters")
+	}
+
+	expectedSlug := strings.TrimSuffix(filename, ".json")
+	if !slugRegex.MatchString(tool.Slug) {
+		errs = append(errs, "slug must match ^[a-z0-9]+(?:-[a-z0-9]+)*$")
+	} else if tool.Slug != expectedSlug {
+		errs = append(errs, fmt.Sprintf("slug %q must match filename %q", tool.Slug, expectedSlug))
+	}
+
+	if tagLen := utf8.RuneCountInString(tool.Tagline); tagLen < 1 || tagLen > 160 {
+		errs = append(errs, "tagline must be between 1 and 160 characters")
+	}
+
+	if descLen := utf8.RuneCountInString(tool.Description); descLen < 1 || descLen > 1000 {
+		errs = append(errs, "description must be between 1 and 1000 characters")
+	}
+
+	if err := validateHTTPSURL(tool.URL); err != nil {
+		errs = append(errs, fmt.Sprintf("url %v", err))
+	}
+
+	if tool.RepoURL != "" {
+		if err := validateHTTPSURL(tool.RepoURL); err != nil {
+			errs = append(errs, fmt.Sprintf("repo_url %v", err))
+		}
+	}
+
+	if tool.Logo != "" {
+		if err := validateHTTPSURL(tool.Logo); err != nil {
+			errs = append(errs, fmt.Sprintf("logo %v", err))
+		}
+	}
+
+	catSlug := slugify(tool.Category)
+	if tool.Category == "" || catSlug == "" {
+		errs = append(errs, "category must be a non-empty string with alphanumeric characters")
+	}
+
+	if len(tool.Tags) < 1 || len(tool.Tags) > 6 {
+		errs = append(errs, "tags must contain between 1 and 6 items")
+	} else {
+		seenTags := make(map[string]bool)
+		cleaned := make([]string, 0, len(tool.Tags))
+		for _, tag := range tool.Tags {
+			t := strings.TrimSpace(tag)
+			tLen := utf8.RuneCountInString(t)
+			if tLen < 1 || tLen > 30 {
+				errs = append(errs, fmt.Sprintf("tag %q must be between 1 and 30 characters", tag))
+				continue
+			}
+			lower := strings.ToLower(t)
+			if seenTags[lower] {
+				errs = append(errs, fmt.Sprintf("duplicate tag %q", t))
+				continue
+			}
+			seenTags[lower] = true
+			cleaned = append(cleaned, t)
+		}
+		tool.Tags = cleaned
+	}
+
+	if !validPricing[tool.Pricing] {
+		errs = append(errs, `pricing must be one of "Free", "Freemium", "Open Source", "Paid"`)
+	}
+
+	if _, err := time.Parse("2006-01-02", tool.SubmittedAt); err != nil {
+		errs = append(errs, "submitted_at must be a valid YYYY-MM-DD date")
+	}
+
+	if len(errs) > 0 {
+		return tool, errs
+	}
+
+	// Populate derived fields using forward slashes only.
+	tool.CategorySlug = catSlug
+	tool.Domain = extractDomain(tool.URL)
+	tool.Initials = computeInitials(tool.Name)
+	tool.Path = "/tool/" + tool.Slug + "/"
+	tool.CanonicalURL = baseURL + tool.Path
+	tool.SearchText = strings.ToLower(strings.Join([]string{
+		tool.Name,
+		tool.Tagline,
+		tool.Category,
+		tool.Domain,
+		tool.Pricing,
+		strings.Join(tool.Tags, " "),
+	}, " "))
+
+	return tool, nil
+}
+
+func validateHTTPSURL(raw string) error {
+	if raw == "" {
+		return errors.New("must not be empty")
+	}
+	u, err := url.ParseRequestURI(raw)
+	if err != nil {
+		return fmt.Errorf("is not a valid URL: %w", err)
+	}
+	if u.Scheme != "https" {
+		return fmt.Errorf("must use https:// scheme, got %q", u.Scheme)
+	}
+	if u.Host == "" {
+		return errors.New("must include a host")
+	}
+	return nil
+}
+
+func normalizeComparableURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return strings.ToLower(strings.TrimRight(strings.TrimSpace(raw), "/"))
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	u.Host = strings.ToLower(u.Host)
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.Fragment = ""
+	return u.String()
+}
+
+func validateHTTPURL(raw string) error {
+	if raw == "" {
+		return errors.New("must not be empty")
+	}
+	u, err := url.ParseRequestURI(raw)
+	if err != nil {
+		return fmt.Errorf("is not a valid URL: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("must use http or https scheme, got %q", u.Scheme)
+	}
+	if u.Host == "" {
+		return errors.New("must include a host")
+	}
+	return nil
+}
+
+func extractDomain(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+}
+
+func slugify(s string) string {
+	var b strings.Builder
+	prevHyphen := true
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			prevHyphen = false
+		} else if !prevHyphen {
+			b.WriteByte('-')
+			prevHyphen = true
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+func computeInitials(name string) string {
+	words := strings.FieldsFunc(name, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	if len(words) == 0 {
+		return "TV"
+	}
+	if len(words) == 1 {
+		runes := []rune(strings.ToUpper(words[0]))
+		if len(runes) >= 2 {
+			return string(runes[:2])
+		}
+		return string(runes[0])
+	}
+	first := []rune(strings.ToUpper(words[0]))[0]
+	second := []rune(strings.ToUpper(words[1]))[0]
+	return string([]rune{first, second})
+}
+
+func parseTemplates(templatesDir string) (pageTemplates, error) {
+	var pt pageTemplates
+	basePath := filepath.Join(templatesDir, "base.html")
+
+	var err error
+	pt.Index, err = template.ParseFiles(basePath, filepath.Join(templatesDir, "index.html"))
+	if err != nil {
+		return pt, fmt.Errorf("parse index template: %w", err)
+	}
+
+	pt.Tool, err = template.ParseFiles(basePath, filepath.Join(templatesDir, "tool.html"))
+	if err != nil {
+		return pt, fmt.Errorf("parse tool template: %w", err)
+	}
+
+	pt.Category, err = template.ParseFiles(basePath, filepath.Join(templatesDir, "category.html"))
+	if err != nil {
+		return pt, fmt.Errorf("parse category template: %w", err)
+	}
+
+	return pt, nil
+}
+
+func renderPage(tmpl *template.Template, outPath string, data any) error {
+	if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
+		return fmt.Errorf("create output directory for %s: %w", outPath, err)
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
+		return fmt.Errorf("render %s: %w", outPath, err)
+	}
+
+	if err := os.WriteFile(outPath, buf.Bytes(), 0644); err != nil {
+		return fmt.Errorf("write %s: %w", outPath, err)
+	}
+	return nil
+}
+
+func buildToolJSONLD(tool Tool) (template.HTML, error) {
+	payload := map[string]any{
+		"@context":            "https://schema.org",
+		"@type":               "SoftwareApplication",
+		"name":                tool.Name,
+		"description":         tool.Description,
+		"url":                 tool.CanonicalURL,
+		"applicationCategory": tool.Category,
+		"operatingSystem":     "Web",
+		"datePublished":       tool.SubmittedAt,
+		"sameAs":              tool.URL,
+	}
+	if tool.RepoURL != "" {
+		payload["codeRepository"] = tool.RepoURL
+	}
+	if tool.Pricing == "Free" || tool.Pricing == "Open Source" {
+		payload["offers"] = map[string]any{
+			"@type":         "Offer",
+			"price":         "0",
+			"priceCurrency": "USD",
+		}
+	}
+	return buildJSONLDScript(payload)
+}
+
+func buildJSONLDScript(v any) (template.HTML, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	// Prevent premature </script> closing inside JSON string literals.
+	safe := strings.ReplaceAll(string(raw), "</", `<\/`)
+	return template.HTML(`<script type="application/ld+json">` + safe + `</script>`), nil
+}
+
+func pickRelatedTools(current Tool, all []Tool, limit int) []Tool {
+	sameCat := make([]Tool, 0, limit)
+	others := make([]Tool, 0, limit)
+	for _, candidate := range all {
+		if candidate.Slug == current.Slug {
+			continue
+		}
+		if candidate.CategorySlug == current.CategorySlug {
+			sameCat = append(sameCat, candidate)
+		} else {
+			others = append(others, candidate)
+		}
+	}
+
+	related := make([]Tool, 0, limit)
+	for _, t := range sameCat {
+		if len(related) >= limit {
+			break
+		}
+		related = append(related, t)
+	}
+	for _, t := range others {
+		if len(related) >= limit {
+			break
+		}
+		related = append(related, t)
+	}
+	return related
+}
+
+func writeSearchIndex(outPath string, tools []Tool) error {
+	entries := make([]SearchEntry, 0, len(tools))
+	for _, t := range tools {
+		entries = append(entries, SearchEntry{
+			Name:         t.Name,
+			Slug:         t.Slug,
+			Tagline:      t.Tagline,
+			Category:     t.Category,
+			CategorySlug: t.CategorySlug,
+			Tags:         t.Tags,
+			Pricing:      t.Pricing,
+			OpenSource:   t.OpenSource,
+			Featured:     t.Featured,
+			Domain:       t.Domain,
+			Path:         t.Path,
+		})
+	}
+
+	data, err := json.Marshal(entries)
+	if err != nil {
+		return fmt.Errorf("marshal search index: %w", err)
+	}
+	if err := os.WriteFile(outPath, data, 0644); err != nil {
+		return fmt.Errorf("write search index: %w", err)
+	}
+	return nil
+}
+
+func writeSitemap(outPath, baseURL string, tools []Tool, categories []Category) error {
+	latestDate := ""
+	urls := make([]SitemapURL, 0, 1+len(categories)+len(tools))
+
+	for _, t := range tools {
+		if t.SubmittedAt > latestDate {
+			latestDate = t.SubmittedAt
+		}
+	}
+
+	urls = append(urls, SitemapURL{
+		Loc:        baseURL + "/",
+		LastMod:    latestDate,
+		ChangeFreq: "daily",
+		Priority:   "1.0",
+	})
+
+	for _, c := range categories {
+		catLastMod := latestDate
+		if len(c.Tools) > 0 {
+			catLastMod = c.Tools[0].SubmittedAt
+			for _, ct := range c.Tools {
+				if ct.SubmittedAt > catLastMod {
+					catLastMod = ct.SubmittedAt
+				}
+			}
+		}
+		urls = append(urls, SitemapURL{
+			Loc:        c.CanonicalURL,
+			LastMod:    catLastMod,
+			ChangeFreq: "weekly",
+			Priority:   "0.8",
+		})
+	}
+
+	for _, t := range tools {
+		urls = append(urls, SitemapURL{
+			Loc:        t.CanonicalURL,
+			LastMod:    t.SubmittedAt,
+			ChangeFreq: "monthly",
+			Priority:   "0.7",
+		})
+	}
+
+	urlSet := SitemapURLSet{
+		Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9",
+		URLs:  urls,
+	}
+
+	body, err := xml.MarshalIndent(urlSet, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal sitemap: %w", err)
+	}
+
+	content := append([]byte(xml.Header), body...)
+	content = append(content, '\n')
+	if err := os.WriteFile(outPath, content, 0644); err != nil {
+		return fmt.Errorf("write sitemap.xml: %w", err)
+	}
+	return nil
+}
+
+func prepareOutDir(outDir string) error {
+	if err := os.RemoveAll(outDir); err != nil {
+		return fmt.Errorf("clean output directory %q: %w", outDir, err)
+	}
+	if err := os.MkdirAll(outDir, 0755); err != nil {
+		return fmt.Errorf("create output directory %q: %w", outDir, err)
+	}
+	return nil
+}
+
+func copyStaticAssets(srcDir, dstDir string) error {
+	info, err := os.Stat(srcDir)
+	if err != nil {
+		return fmt.Errorf("stat static directory %q: %w", srcDir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("static path %q is not a directory", srcDir)
+	}
+
+	return filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(srcDir, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dstDir, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0644)
+	})
+}

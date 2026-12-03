@@ -1,0 +1,183 @@
+name: Issue to PR (Tool Submission)
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  create-tool-pr:
+    if: contains(github.event.issue.labels.*.name, 'tool-submission')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Parse issue form into JSON file
+        id: parse
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          node << 'EOF'
+          const fs = require("fs");
+          const path = require("path");
+
+          const body = process.env.ISSUE_BODY || "";
+          const sections = {};
+          const parts = body.split(/^###\s+/m).slice(1);
+          for (const part of parts) {
+            const newlineIdx = part.search(/\r?\n/);
+            if (newlineIdx === -1) continue;
+            const heading = part.slice(0, newlineIdx).trim();
+            let value = part.slice(newlineIdx).trim();
+            if (value === "_No response_") value = "";
+            sections[heading] = value;
+          }
+
+          function fail(msg) {
+            fs.writeFileSync("/tmp/parse-error.txt", msg, "utf8");
+            process.exit(1);
+          }
+
+          const name = (sections["Tool Name"] || "").trim();
+          const slug = (sections["Slug"] || "").trim().toLowerCase();
+          const url = (sections["Website URL"] || "").trim();
+          const tagline = (sections["Tagline"] || "").trim();
+          const description = (sections["Description"] || "").trim();
+          const category = (sections["Category"] || "").trim();
+          const pricing = (sections["Pricing"] || "").trim();
+          const openSourceRaw = (sections["Open Source"] || "false").trim().toLowerCase();
+          const repoUrl = (sections["Repository URL"] || "").trim();
+          const tagsRaw = (sections["Tags"] || "").trim();
+
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+            fail(`Invalid slug "${slug}". Slug must match ^[a-z0-9]+(?:-[a-z0-9]+)*$ (lowercase letters, numbers, and hyphens only).`);
+          }
+
+          const targetPath = path.join("data", "tools", `${slug}.json`);
+          if (fs.existsSync(targetPath)) {
+            fail(`A tool with slug "${slug}" already exists at ${targetPath}.`);
+          }
+
+          const tags = tagsRaw
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+
+          const payload = {
+            name,
+            slug,
+            url,
+            tagline,
+            description,
+            category,
+            pricing,
+            open_source: openSourceRaw === "true",
+            repo_url: repoUrl,
+            tags,
+            featured: false,
+            submitted_at: new Date().toISOString().slice(0, 10),
+          };
+
+          fs.writeFileSync(targetPath, JSON.stringify(payload, null, 2) + "\n", "utf8");
+
+          const outputFile = process.env.GITHUB_OUTPUT;
+          if (outputFile) {
+            fs.appendFileSync(outputFile, `slug=${slug}\n`);
+            fs.appendFileSync(outputFile, `tool_name=${name.replace(/[\r\n]+/g, " ")}\n`);
+            fs.appendFileSync(outputFile, `file_path=${targetPath}\n`);
+          }
+          EOF
+
+      - name: Comment parse error on issue
+        if: failure() && steps.parse.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          ERR_MSG=$(cat /tmp/parse-error.txt 2>/dev/null || echo "Could not parse the issue form fields.")
+          gh issue comment "$ISSUE_NUMBER" --body "Submission could not be processed:
+
+          \`\`\`
+          $ERR_MSG
+          \`\`\`
+
+          Please close this issue and submit again using the Tool Submission form."
+
+      - name: Validate tool schema with Go SSG
+        id: validate
+        run: |
+          set +e
+          OUTPUT=$(go run ./cmd/build --validate-only 2>&1)
+          STATUS=$?
+          set -e
+          echo "$OUTPUT"
+          if [ "$STATUS" -ne 0 ]; then
+            printf '%s\n' "$OUTPUT" > /tmp/validation-error.txt
+            exit "$STATUS"
+          fi
+
+      - name: Comment validation error on issue
+        if: failure() && steps.validate.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          ERR_MSG=$(cat /tmp/validation-error.txt 2>/dev/null || echo "Schema validation failed.")
+          gh issue comment "$ISSUE_NUMBER" --body "Schema validation failed for your submission:
+
+          \`\`\`
+          $ERR_MSG
+          \`\`\`
+
+          Please fix the details and open a new submission."
+
+      - name: Create Pull Request
+        id: create_pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          TOOL_SLUG: ${{ steps.parse.outputs.slug }}
+          TOOL_NAME: ${{ steps.parse.outputs.tool_name }}
+          FILE_PATH: ${{ steps.parse.outputs.file_path }}
+        run: |
+          BRANCH="tool/${TOOL_SLUG}-issue-${ISSUE_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -b "$BRANCH"
+          git add "$FILE_PATH"
+          git commit -m "feat(tool): add ${TOOL_SLUG} (from #${ISSUE_NUMBER})"
+          git push origin "$BRANCH"
+
+          PR_URL=$(gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "Add tool: ${TOOL_NAME}" \
+            --body "Automated tool submission generated from #${ISSUE_NUMBER} (submitted by @${ISSUE_AUTHOR}).
+
+          - File: \`${FILE_PATH}\`
+          - Validated with \`go run ./cmd/build --validate-only\`
+
+          Closes #${ISSUE_NUMBER}")
+
+          echo "pr_url=${PR_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Comment PR link on issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PR_URL: ${{ steps.create_pr.outputs.pr_url }}
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --body "Thanks for your submission! A Pull Request has been created and validated automatically: ${PR_URL}"

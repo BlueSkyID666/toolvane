@@ -1,0 +1,112 @@
+name: Submit a Tool
+description: Submit a new tool to the ToolVane directory (automatically creates a Pull Request).
+title: "[Tool]: "
+labels: ["tool-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill out the fields below to submit a tool to **ToolVane**. Once you submit this issue, GitHub Actions will validate the data and automatically open a Pull Request for review.
+
+  - type: input
+    id: name
+    attributes:
+      label: Tool Name
+      description: Display name of the tool (1-80 characters).
+      placeholder: "e.g. ToolsAid Typing"
+    validations:
+      required: true
+
+  - type: input
+    id: slug
+    attributes:
+      label: Slug
+      description: Lowercase letters, numbers, and hyphens only (used in /tool/<slug>/).
+      placeholder: "e.g. toolsaid-typing"
+    validations:
+      required: true
+
+  - type: input
+    id: url
+    attributes:
+      label: Website URL
+      description: Must start with https:// and be unique in the directory.
+      placeholder: "https://example.com"
+    validations:
+      required: true
+
+  - type: input
+    id: tagline
+    attributes:
+      label: Tagline
+      description: One-sentence summary shown on directory cards (max 160 characters).
+      placeholder: "Free, zero-signup typing tutor with Bangla, Bijoy & Hindi support."
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear overview of what the tool does and who it helps (max 1000 characters).
+      placeholder: "A fast, privacy-first platform featuring..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      description: Primary category for this tool.
+      options:
+        - Developer Tools
+        - Productivity
+        - Design
+        - AI & ML
+        - Utilities
+        - DevOps
+        - Analytics
+        - Education
+    validations:
+      required: true
+
+  - type: dropdown
+    id: pricing
+    attributes:
+      label: Pricing
+      options:
+        - Free
+        - Freemium
+        - Open Source
+        - Paid
+    validations:
+      required: true
+
+  - type: dropdown
+    id: open_source
+    attributes:
+      label: Open Source
+      description: Is the source code publicly available?
+      options:
+        - "false"
+        - "true"
+    validations:
+      required: true
+
+  - type: input
+    id: repo_url
+    attributes:
+      label: Repository URL
+      description: Optional https:// source repository URL (leave blank if closed source).
+      placeholder: "https://github.com/username/project"
+    validations:
+      required: false
+
+  - type: input
+    id: tags
+    attributes:
+      label: Tags
+      description: Comma-separated list of 1 to 6 short tags (each max 30 characters).
+      placeholder: "typing, education, bangla, utility"
+    validations:
+      required: true

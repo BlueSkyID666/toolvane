@@ -1,0 +1,14 @@
+{
+  "name": "Bruno",
+  "slug": "bruno",
+  "url": "https://www.usebruno.com",
+  "tagline": "Fast, Git-friendly open-source API client storing collections directly on your filesystem.",
+  "description": "Bruno reimagines the API client around local plain-text Bru files stored directly in your project repository. Inspect REST and GraphQL endpoints, manage environments, and collaborate via Git pull requests without cloud sync lock-in.",
+  "category": "Developer Tools",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/usebruno/bruno",
+  "tags": ["api", "rest", "graphql", "git", "http"],
+  "featured": false,
+  "submitted_at": "2026-11-25"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Excalidraw",
+  "slug": "excalidraw",
+  "url": "https://excalidraw.com",
+  "tagline": "Virtual collaborative whiteboard for sketching hand-drawn-like diagrams and wireframes.",
+  "description": "Excalidraw is an open-source virtual whiteboard that lets you quickly sketch architecture diagrams, UI wireframes, and flowcharts with a crisp hand-drawn aesthetic, end-to-end encrypted live collaboration, and local-first storage.",
+  "category": "Design",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/excalidraw/excalidraw",
+  "tags": ["whiteboard", "diagrams", "wireframe", "collaboration", "canvas"],
+  "featured": false,
+  "submitted_at": "2026-11-28"
+}

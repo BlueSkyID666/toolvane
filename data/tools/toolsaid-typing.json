@@ -1,0 +1,14 @@
+{
+  "name": "ToolsAid Typing",
+  "slug": "toolsaid-typing",
+  "url": "https://typing.toolsaid.com",
+  "tagline": "Free, zero-signup typing tutor with Bangla, Bijoy & Hindi support.",
+  "description": "A fast, privacy-first online typing test and practice platform featuring multi-language layouts, official exam mode, and printable certificates.",
+  "category": "Productivity",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["typing", "education", "bangla", "utility"],
+  "featured": true,
+  "submitted_at": "2026-12-03"
+}

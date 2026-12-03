@@ -1,0 +1,10 @@
+dist/
+agent.md
+.env
+.env.*
+*.exe
+*.test
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

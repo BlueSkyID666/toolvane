@@ -1,0 +1,42 @@
+name: Validate PR & Build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run unit and build tests
+        run: go test -v ./...
+
+      - name: Validate tool JSON schemas
+        run: go run ./cmd/build --validate-only
+
+      - name: Build static site
+        run: go run ./cmd/build
+
+      - name: Verify generated output
+        run: |
+          test -s dist/index.html
+          test -s dist/tool/toolsaid-typing/index.html
+          test -s dist/search-index.json
+          test -s dist/sitemap.xml
+          test -s dist/robots.txt
+          test -s dist/_headers
+          test -s dist/static/app.js
+          test -s dist/static/badge.svg

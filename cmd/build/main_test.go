@@ -1,0 +1,320 @@
+package main
+
+import (
+	"encoding/json"
+	"encoding/xml"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestRunBuildEndToEnd(t *testing.T) {
+	outDir := t.TempDir()
+	rootDir := filepath.Join("..", "..")
+
+	stats, err := runBuild(buildConfig{
+		DataDir:      filepath.Join(rootDir, "data", "tools"),
+		TemplatesDir: filepath.Join(rootDir, "templates"),
+		StaticDir:    filepath.Join(rootDir, "static"),
+		OutDir:       outDir,
+		BaseURL:      "https://toolvane.example.com/",
+	})
+	if err != nil {
+		t.Fatalf("runBuild failed: %v", err)
+	}
+
+	if stats.ToolsCount < 2 {
+		t.Fatalf("expected at least 2 tools, got %d", stats.ToolsCount)
+	}
+	if stats.FeaturedCount < 1 {
+		t.Fatalf("expected at least 1 featured tool, got %d", stats.FeaturedCount)
+	}
+
+	expectedFiles := []string{
+		filepath.Join(outDir, "index.html"),
+		filepath.Join(outDir, "tool", "toolsaid-typing", "index.html"),
+		filepath.Join(outDir, "tool", "toolsaid-core", "index.html"),
+		filepath.Join(outDir, "category", "developer-tools", "index.html"),
+		filepath.Join(outDir, "search-index.json"),
+		filepath.Join(outDir, "sitemap.xml"),
+		filepath.Join(outDir, "robots.txt"),
+		filepath.Join(outDir, "_headers"),
+		filepath.Join(outDir, "static", "app.js"),
+		filepath.Join(outDir, "static", "badge.svg"),
+	}
+	for _, f := range expectedFiles {
+		info, err := os.Stat(f)
+		if err != nil {
+			t.Errorf("expected generated file %s: %v", f, err)
+			continue
+		}
+		if info.Size() == 0 {
+			t.Errorf("expected non-empty generated file %s", f)
+		}
+	}
+
+	// Verify search-index.json parses cleanly and uses forward-slash paths.
+	searchBytes, err := os.ReadFile(filepath.Join(outDir, "search-index.json"))
+	if err != nil {
+		t.Fatalf("read search-index.json: %v", err)
+	}
+	var entries []SearchEntry
+	if err := json.Unmarshal(searchBytes, &entries); err != nil {
+		t.Fatalf("invalid search-index.json: %v", err)
+	}
+	if len(entries) != stats.ToolsCount {
+		t.Fatalf("expected %d search entries, got %d", stats.ToolsCount, len(entries))
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Path, `\`) {
+			t.Errorf("search entry path %q contains backslash", entry.Path)
+		}
+		if !strings.HasPrefix(entry.Path, "/tool/") {
+			t.Errorf("unexpected search entry path %q", entry.Path)
+		}
+	}
+
+	// Verify sitemap.xml parses cleanly and contains canonical forward-slash URLs.
+	sitemapBytes, err := os.ReadFile(filepath.Join(outDir, "sitemap.xml"))
+	if err != nil {
+		t.Fatalf("read sitemap.xml: %v", err)
+	}
+	var urlSet SitemapURLSet
+	if err := xml.Unmarshal(sitemapBytes, &urlSet); err != nil {
+		t.Fatalf("invalid sitemap.xml: %v", err)
+	}
+	if len(urlSet.URLs) != 1+stats.CategoriesCount+stats.ToolsCount {
+		t.Fatalf("unexpected sitemap URL count: got %d", len(urlSet.URLs))
+	}
+	for _, u := range urlSet.URLs {
+		if strings.Contains(u.Loc, `\`) {
+			t.Errorf("sitemap loc %q contains backslash", u.Loc)
+		}
+		if !strings.HasPrefix(u.Loc, "https://toolvane.example.com/") {
+			t.Errorf("unexpected sitemap loc %q", u.Loc)
+		}
+	}
+
+	// Verify tool HTML has JSON-LD script and uncorrupted ToolVane badge snippet.
+	toolHTMLBytes, err := os.ReadFile(filepath.Join(outDir, "tool", "toolsaid-typing", "index.html"))
+	if err != nil {
+		t.Fatalf("read tool page: %v", err)
+	}
+	toolHTML := string(toolHTMLBytes)
+	if !strings.Contains(toolHTML, `<script type="application/ld+json">`) {
+		t.Errorf("tool page missing JSON-LD script block")
+	}
+	if !strings.Contains(toolHTML, `[![Featured on ToolVane](https://toolvane.example.com/static/badge.svg)](https://toolvane.example.com/tool/toolsaid-typing/)`) {
+		t.Errorf("tool page missing expected badge markdown snippet")
+	}
+}
+
+func TestValidationRejectsInvalidInputs(t *testing.T) {
+	validTool := func(slug, category string) string {
+		return `{
+  "name": "Sample Tool",
+  "slug": "` + slug + `",
+  "url": "https://` + strings.ToLower(slug) + `.example.com",
+  "tagline": "Fast utility for developers.",
+  "description": "A clean developer utility with zero setup.",
+  "category": "` + category + `",
+  "pricing": "Free",
+  "open_source": true,
+  "repo_url": "",
+  "tags": ["cli", "dev"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}`
+	}
+
+	tests := []struct {
+		name      string
+		files     map[string]string
+		wantError string
+	}{
+		{
+			name: "unknown JSON field",
+			files: map[string]string{
+				"sample-tool.json": `{
+  "name": "Sample Tool",
+  "slug": "sample-tool",
+  "url": "https://example.com",
+  "tagline": "Fast utility.",
+  "description": "Longer description here.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["cli"],
+  "featured": false,
+  "submitted_at": "2026-12-03",
+  "extra": "not-allowed"
+}`,
+			},
+			wantError: "invalid JSON",
+		},
+		{
+			name: "slug mismatch with filename",
+			files: map[string]string{
+				"wrong-name.json": validTool("sample-tool", "Developer Tools"),
+			},
+			wantError: "must match filename",
+		},
+		{
+			name: "invalid slug format",
+			files: map[string]string{
+				"Bad_Slug.json": validTool("Bad_Slug", "Developer Tools"),
+			},
+			wantError: "slug must match",
+		},
+		{
+			name: "invalid url scheme",
+			files: map[string]string{
+				"sample-tool.json": `{
+  "name": "Sample Tool",
+  "slug": "sample-tool",
+  "url": "javascript:alert(1)",
+  "tagline": "Fast utility.",
+  "description": "Longer description here.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["cli"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}`,
+			},
+			wantError: "must use https:// scheme",
+		},
+		{
+			name: "invalid repo_url scheme",
+			files: map[string]string{
+				"sample-tool.json": `{
+  "name": "Sample Tool",
+  "slug": "sample-tool",
+  "url": "https://example.com",
+  "tagline": "Fast utility.",
+  "description": "Longer description here.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": true,
+  "repo_url": "ftp://example.com/repo",
+  "tags": ["cli"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}`,
+			},
+			wantError: "repo_url must use https:// scheme",
+		},
+		{
+			name: "duplicate url across files",
+			files: map[string]string{
+				"tool-one.json": validTool("tool-one", "Developer Tools"),
+				"tool-two.json": `{
+  "name": "Tool Two",
+  "slug": "tool-two",
+  "url": "https://tool-one.example.com/",
+  "tagline": "Second tool with duplicate URL.",
+  "description": "Duplicate URL test.",
+  "category": "Productivity",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["dev"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}`,
+			},
+			wantError: "duplicate url",
+		},
+		{
+			name: "invalid pricing value",
+			files: map[string]string{
+				"sample-tool.json": `{
+  "name": "Sample Tool",
+  "slug": "sample-tool",
+  "url": "https://example.com",
+  "tagline": "Fast utility.",
+  "description": "Longer description here.",
+  "category": "Developer Tools",
+  "pricing": "Enterprise",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["cli"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}`,
+			},
+			wantError: "pricing must be one of",
+		},
+		{
+			name: "invalid submitted_at date",
+			files: map[string]string{
+				"sample-tool.json": `{
+  "name": "Sample Tool",
+  "slug": "sample-tool",
+  "url": "https://example.com",
+  "tagline": "Fast utility.",
+  "description": "Longer description here.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["cli"],
+  "featured": false,
+  "submitted_at": "12/03/2026"
+}`,
+			},
+			wantError: "submitted_at must be a valid YYYY-MM-DD date",
+		},
+		{
+			name: "empty tags slice",
+			files: map[string]string{
+				"sample-tool.json": `{
+  "name": "Sample Tool",
+  "slug": "sample-tool",
+  "url": "https://example.com",
+  "tagline": "Fast utility.",
+  "description": "Longer description here.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": [],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}`,
+			},
+			wantError: "tags must contain between 1 and 6 items",
+		},
+		{
+			name: "category slug collision",
+			files: map[string]string{
+				"tool-one.json": validTool("tool-one", "Dev Tools"),
+				"tool-two.json": validTool("tool-two", "Dev-Tools"),
+			},
+			wantError: "collides on slug",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for fname, content := range tc.files {
+				if err := os.WriteFile(filepath.Join(dir, fname), []byte(content), 0644); err != nil {
+					t.Fatalf("write test file %s: %v", fname, err)
+				}
+			}
+
+			_, _, err := loadAndValidateTools(dir, "https://toolvane.example.com")
+			if err == nil {
+				t.Fatalf("expected validation error containing %q, got nil", tc.wantError)
+			}
+			if !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("expected error containing %q, got %q", tc.wantError, err.Error())
+			}
+		})
+	}
+}
