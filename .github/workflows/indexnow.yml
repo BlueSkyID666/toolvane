@@ -1,0 +1,116 @@
+name: IndexNow Notify
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data/tools/**"
+      - "data/github-stats.json"
+      - "templates/**"
+      - "cmd/build/**"
+      - ".github/workflows/indexnow.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Build static site sitemap
+        run: go run ./cmd/build
+
+      - name: Submit URLs to IndexNow
+        env:
+          INDEXNOW_HOST: vane.toolsaid.com
+          INDEXNOW_KEY: d14b7ea84424455a8f006e42eb6e6dec
+        run: |
+          node << 'EOF'
+          const fs = require("fs");
+
+          const host = process.env.INDEXNOW_HOST;
+          const key = process.env.INDEXNOW_KEY;
+          const keyLocation = `https://${host}/${key}.txt`;
+
+          function sleep(ms) {
+            return new Promise((resolve) => setTimeout(resolve, ms));
+          }
+
+          async function waitForLiveKeyFile() {
+            const maxAttempts = 12;
+            const delayMs = 15000;
+
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+              try {
+                const res = await fetch(keyLocation, {
+                  headers: { "User-Agent": "ToolVane-IndexNow/1.0" },
+                });
+                const body = (await res.text()).trim();
+                if (res.status === 200 && body === key) {
+                  console.log(`Verified ${keyLocation} is live (attempt ${attempt}/${maxAttempts}).`);
+                  return;
+                }
+                console.log(`Attempt ${attempt}/${maxAttempts}: ${keyLocation} returned HTTP ${res.status}.`);
+              } catch (err) {
+                console.log(`Attempt ${attempt}/${maxAttempts}: request error: ${err.message}`);
+              }
+
+              if (attempt < maxAttempts) {
+                await sleep(delayMs);
+              }
+            }
+
+            console.error(`Timed out waiting for ${keyLocation} to return HTTP 200 with the IndexNow key after ${maxAttempts} attempts.`);
+            process.exit(1);
+          }
+
+          async function run() {
+            await waitForLiveKeyFile();
+
+            const sitemap = fs.readFileSync("dist/sitemap.xml", "utf8");
+            const matches = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)];
+            const urlList = [...new Set(matches.map((m) => m[1].trim()).filter(Boolean))];
+
+            if (urlList.length === 0) {
+              console.error("No <loc> URLs found in dist/sitemap.xml.");
+              process.exit(1);
+            }
+
+            const res = await fetch("https://api.indexnow.org/indexnow", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json; charset=utf-8",
+                "User-Agent": "ToolVane-IndexNow/1.0",
+              },
+              body: JSON.stringify({
+                host,
+                key,
+                keyLocation,
+                urlList,
+              }),
+            });
+
+            if (res.status === 200 || res.status === 202) {
+              console.log(`IndexNow accepted ${urlList.length} URLs (HTTP ${res.status}).`);
+              return;
+            }
+
+            const respBody = await res.text();
+            console.error(`IndexNow submission failed (HTTP ${res.status}): ${respBody}`);
+            process.exit(1);
+          }
+
+          run().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF

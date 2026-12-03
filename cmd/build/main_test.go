@@ -20,6 +20,7 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		StaticDir:    filepath.Join(rootDir, "static"),
 		OutDir:       outDir,
 		BaseURL:      "https://toolvane.example.com/",
+		IndexNowKey:  defaultIndexNowKey,
 	})
 	if err != nil {
 		t.Fatalf("runBuild failed: %v", err)
@@ -46,6 +47,7 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		filepath.Join(outDir, "rss.xml"),
 		filepath.Join(outDir, "manifest.webmanifest"),
 		filepath.Join(outDir, "robots.txt"),
+		filepath.Join(outDir, defaultIndexNowKey+".txt"),
 		filepath.Join(outDir, "_headers"),
 		filepath.Join(outDir, "static", "app.js"),
 		filepath.Join(outDir, "static", "badge.svg"),
@@ -60,6 +62,14 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		if info.Size() == 0 {
 			t.Errorf("expected non-empty generated file %s", f)
 		}
+	}
+
+	keyBytes, err := os.ReadFile(filepath.Join(outDir, defaultIndexNowKey+".txt"))
+	if err != nil {
+		t.Fatalf("read indexnow key file: %v", err)
+	}
+	if string(keyBytes) != defaultIndexNowKey {
+		t.Errorf("indexnow key file = %q, want %q", string(keyBytes), defaultIndexNowKey)
 	}
 
 	// Verify search-index.json parses cleanly and uses forward-slash paths.

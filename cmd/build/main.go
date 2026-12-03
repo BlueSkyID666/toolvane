@@ -23,11 +23,15 @@ import (
 	"unicode/utf8"
 )
 
-const toolsPerPage = 18
+const (
+	toolsPerPage       = 18
+	defaultIndexNowKey = "d14b7ea84424455a8f006e42eb6e6dec"
+)
 
 var (
-	slugRegex    = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	validPricing = map[string]bool{
+	slugRegex        = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	indexNowKeyRegex = regexp.MustCompile(`^[a-zA-Z0-9-]{8,128}$`)
+	validPricing     = map[string]bool{
 		"Free":        true,
 		"Freemium":    true,
 		"Open Source": true,
@@ -275,6 +279,7 @@ type buildConfig struct {
 	OutDir       string
 	BaseURL      string
 	RepoURL      string
+	IndexNowKey  string
 	ValidateOnly bool
 }
 
@@ -299,6 +304,10 @@ func main() {
 	if defaultBaseURL == "" {
 		defaultBaseURL = "https://vane.toolsaid.com"
 	}
+	defaultIndexNow := strings.TrimSpace(os.Getenv("INDEXNOW_KEY"))
+	if defaultIndexNow == "" {
+		defaultIndexNow = defaultIndexNowKey
+	}
 
 	var cfg buildConfig
 	flag.StringVar(&cfg.DataDir, "data", "data/tools", "Directory containing tool JSON files")
@@ -307,6 +316,7 @@ func main() {
 	flag.StringVar(&cfg.StaticDir, "static", "static", "Directory containing static assets")
 	flag.StringVar(&cfg.OutDir, "out", "dist", "Output directory for generated static site")
 	flag.StringVar(&cfg.BaseURL, "base-url", defaultBaseURL, "Canonical base URL for sitemap and meta tags")
+	flag.StringVar(&cfg.IndexNowKey, "indexnow-key", defaultIndexNow, "IndexNow API key written to <out>/<key>.txt (empty to skip)")
 	flag.BoolVar(&cfg.ValidateOnly, "validate-only", false, "Validate tool JSON files without writing output")
 	flag.Parse()
 
@@ -607,6 +617,16 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 	robots := fmt.Sprintf("User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", site.BaseURL)
 	if err := os.WriteFile(filepath.Join(cfg.OutDir, "robots.txt"), []byte(robots), 0644); err != nil {
 		return stats, fmt.Errorf("write robots.txt: %w", err)
+	}
+
+	// Write IndexNow key verification file: dist/<key>.txt
+	if key := strings.TrimSpace(cfg.IndexNowKey); key != "" {
+		if !indexNowKeyRegex.MatchString(key) {
+			return stats, fmt.Errorf("invalid indexnow key %q: must be 8-128 alphanumeric or hyphen characters", key)
+		}
+		if err := os.WriteFile(filepath.Join(cfg.OutDir, key+".txt"), []byte(key), 0644); err != nil {
+			return stats, fmt.Errorf("write indexnow key file: %w", err)
+		}
 	}
 
 	// Write dist/_headers for Cloudflare Workers / Pages

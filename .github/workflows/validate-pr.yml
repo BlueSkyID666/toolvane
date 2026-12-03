@@ -37,6 +37,7 @@ jobs:
           test -s dist/search-index.json
           test -s dist/sitemap.xml
           test -s dist/robots.txt
+          test -s dist/d14b7ea84424455a8f006e42eb6e6dec.txt
           test -s dist/_headers
           test -s dist/static/app.js
           test -s dist/static/badge.svg
