@@ -1,0 +1,14 @@
+{
+  "name": "IT-Tools",
+  "slug": "it-tools",
+  "url": "https://it-tools.tech",
+  "tagline": "Collection of 70+ handy browser-based utilities for developers and IT professionals.",
+  "description": "IT-Tools bundles cron expression parsers, UUID/ULID generators, Docker run-to-compose converters, network calculators, and text utilities in a fast, self-hostable web app.",
+  "category": "Utilities",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/CorentinTh/it-tools",
+  "tags": ["utilities", "devops", "converters", "self-hosted"],
+  "featured": false,
+  "submitted_at": "2026-11-15"
+}

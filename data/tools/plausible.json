@@ -1,0 +1,14 @@
+{
+  "name": "Plausible Analytics",
+  "slug": "plausible",
+  "url": "https://plausible.io",
+  "tagline": "Lightweight, cookie-free open-source web analytics with a <1KB tracking script.",
+  "description": "Plausible Analytics delivers actionable website metrics on a single intuitive dashboard while staying GDPR, CCPA, and PECR compliant without cookie banners.",
+  "category": "Analytics",
+  "pricing": "Freemium",
+  "open_source": true,
+  "repo_url": "https://github.com/plausible/analytics",
+  "tags": ["analytics", "gdpr", "lightweight", "metrics"],
+  "featured": false,
+  "submitted_at": "2026-11-20"
+}

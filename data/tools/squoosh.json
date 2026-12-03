@@ -1,0 +1,14 @@
+{
+  "name": "Squoosh",
+  "slug": "squoosh",
+  "url": "https://squoosh.app",
+  "tagline": "Client-side image compressor comparing WebP, AVIF, MozJPEG, and OxiPNG side by side.",
+  "description": "Squoosh shrinks and converts images directly in your browser using WebAssembly codecs with real-time visual quality comparison and zero server uploads.",
+  "category": "Design",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/GoogleChromeLabs/squoosh",
+  "tags": ["images", "compression", "avif", "webp"],
+  "featured": false,
+  "submitted_at": "2026-11-26"
+}

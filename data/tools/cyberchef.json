@@ -1,0 +1,14 @@
+{
+  "name": "CyberChef",
+  "slug": "cyberchef",
+  "url": "https://gchq.github.io/CyberChef",
+  "tagline": "Browser-based cyber Swiss Army knife for encryption, encoding, compression, and data analysis.",
+  "description": "CyberChef lets developers and security engineers chain hundreds of data transformation operations—from Base64 and AES to regex extraction and hex dumps—completely client-side.",
+  "category": "Utilities",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/gchq/CyberChef",
+  "tags": ["security", "encoding", "crypto", "browser"],
+  "featured": false,
+  "submitted_at": "2026-11-14"
+}

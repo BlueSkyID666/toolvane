@@ -1,0 +1,14 @@
+{
+  "name": "Logseq",
+  "slug": "logseq",
+  "url": "https://logseq.com",
+  "tagline": "Privacy-first, open-source outliner and knowledge graph stored in plain-text files.",
+  "description": "Logseq combines daily journaling, bidirectional outliner notes, flashcards, PDF annotations, and local plain-text storage so you always own your personal knowledge base.",
+  "category": "Productivity",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/logseq/logseq",
+  "tags": ["notes", "outliner", "markdown", "privacy"],
+  "featured": false,
+  "submitted_at": "2026-11-23"
+}

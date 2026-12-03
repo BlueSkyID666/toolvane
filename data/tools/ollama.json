@@ -1,0 +1,14 @@
+{
+  "name": "Ollama",
+  "slug": "ollama",
+  "url": "https://ollama.com",
+  "tagline": "Run open-weight large language models locally on macOS, Linux, and Windows via CLI.",
+  "description": "Ollama makes downloading, customizing, and running local LLMs effortless with an OpenAI-compatible local API, quantized model library, and GPU acceleration.",
+  "category": "AI & ML",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/ollama/ollama",
+  "tags": ["llm", "local-ai", "cli", "inference"],
+  "featured": false,
+  "submitted_at": "2026-11-17"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "AFFiNE",
+  "slug": "affine",
+  "url": "https://affine.pro",
+  "tagline": "Open-source workspace combining docs, whiteboards, and databases in a local-first app.",
+  "description": "AFFiNE unifies structured Notion-style blocks with an infinite Miro-style canvas so teams and solo builders can write docs, sketch diagrams, and organize projects locally.",
+  "category": "Productivity",
+  "pricing": "Freemium",
+  "open_source": true,
+  "repo_url": "https://github.com/toeverything/AFFiNE",
+  "tags": ["workspace", "docs", "whiteboard", "local-first"],
+  "featured": false,
+  "submitted_at": "2026-11-22"
+}

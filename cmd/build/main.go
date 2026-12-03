@@ -875,6 +875,10 @@ func categoryDescription(name string, count int) string {
 		return fmt.Sprintf("Compare %d SEO audit and web analytics utilities to inspect metadata, structured data, and site performance.", count)
 	case "utilities":
 		return fmt.Sprintf("Access %d lightweight browser utilities for instant QR generation, encoding, and everyday web tasks.", count)
+	case "ai-ml":
+		return fmt.Sprintf("Run %d local AI and machine learning tools to host open-weight LLMs and chat interfaces with full privacy.", count)
+	case "devops":
+		return fmt.Sprintf("Deploy and manage infrastructure with %d open-source DevOps platforms, reverse proxies, and self-hosting tools.", count)
 	default:
 		return fmt.Sprintf("Browse %d curated %s tools vetted and compiled on ToolVane.", count, name)
 	}

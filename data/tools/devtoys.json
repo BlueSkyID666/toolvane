@@ -1,0 +1,14 @@
+{
+  "name": "DevToys",
+  "slug": "devtoys",
+  "url": "https://devtoys.app",
+  "tagline": "Offline Swiss Army knife for developers featuring formatters, encoders, converters, and testers.",
+  "description": "DevToys packs dozens of everyday developer utilities—JSON/YAML conversion, regex testing, hash generation, JWT decoding, and text diffs—into a fast, offline desktop app.",
+  "category": "Developer Tools",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/DevToys-app/DevToys",
+  "tags": ["offline", "utilities", "converters", "desktop"],
+  "featured": false,
+  "submitted_at": "2026-11-29"
+}

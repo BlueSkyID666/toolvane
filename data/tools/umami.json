@@ -1,0 +1,14 @@
+{
+  "name": "Umami",
+  "slug": "umami",
+  "url": "https://umami.is",
+  "tagline": "Simple, fast, privacy-focused open-source web analytics alternative to Google Analytics.",
+  "description": "Umami provides clean website traffic insights without cookies, personal data collection, or heavy scripts, and can be self-hosted in minutes with Postgres or MySQL.",
+  "category": "Analytics",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/umami-software/umami",
+  "tags": ["analytics", "privacy", "self-hosted", "web"],
+  "featured": false,
+  "submitted_at": "2026-11-21"
+}

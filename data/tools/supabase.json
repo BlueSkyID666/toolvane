@@ -1,0 +1,14 @@
+{
+  "name": "Supabase",
+  "slug": "supabase",
+  "url": "https://supabase.com",
+  "tagline": "Open-source Postgres development platform with auth, instant APIs, storage, and edge functions.",
+  "description": "Supabase gives developers a full Postgres database paired with authentication, auto-generated REST and GraphQL APIs, realtime subscriptions, object storage, and vector embeddings.",
+  "category": "Developer Tools",
+  "pricing": "Freemium",
+  "open_source": true,
+  "repo_url": "https://github.com/supabase/supabase",
+  "tags": ["postgres", "database", "auth", "backend"],
+  "featured": false,
+  "submitted_at": "2026-12-01"
+}

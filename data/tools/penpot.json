@@ -1,0 +1,14 @@
+{
+  "name": "Penpot",
+  "slug": "penpot",
+  "url": "https://penpot.app",
+  "tagline": "Open-source design and prototyping platform built on open web standards like SVG and CSS.",
+  "description": "Penpot bridges designers and developers with browser-based UI design, interactive prototypes, CSS Grid and Flexbox layouts, design tokens, and self-hostable workspaces.",
+  "category": "Design",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/penpot/penpot",
+  "tags": ["ui-design", "prototyping", "svg", "css"],
+  "featured": false,
+  "submitted_at": "2026-11-28"
+}

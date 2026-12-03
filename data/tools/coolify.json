@@ -1,0 +1,14 @@
+{
+  "name": "Coolify",
+  "slug": "coolify",
+  "url": "https://coolify.io",
+  "tagline": "Self-hostable open-source PaaS alternative to Heroku, Netlify, and Vercel.",
+  "description": "Coolify automates deploying static sites, Docker containers, databases, and full-stack apps onto your own VPS or bare-metal servers with automatic TLS certificates and Git webhooks.",
+  "category": "DevOps",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/coollabsio/coolify",
+  "tags": ["paas", "self-hosted", "docker", "deployment"],
+  "featured": false,
+  "submitted_at": "2026-11-19"
+}

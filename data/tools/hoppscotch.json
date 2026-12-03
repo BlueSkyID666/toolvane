@@ -1,0 +1,14 @@
+{
+  "name": "Hoppscotch",
+  "slug": "hoppscotch",
+  "url": "https://hoppscotch.io",
+  "tagline": "Open-source API development ecosystem for testing REST, GraphQL, WebSocket, and MQTT.",
+  "description": "Hoppscotch is a lightweight, fast, open-source API client built for the web and desktop, helping teams craft requests, inspect responses, and automate API collections collaboratively.",
+  "category": "Developer Tools",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/hoppscotch/hoppscotch",
+  "tags": ["api", "rest", "graphql", "websocket"],
+  "featured": false,
+  "submitted_at": "2026-12-02"
+}

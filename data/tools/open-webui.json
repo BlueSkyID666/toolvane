@@ -1,0 +1,14 @@
+{
+  "name": "Open WebUI",
+  "slug": "open-webui",
+  "url": "https://openwebui.com",
+  "tagline": "Extensible, self-hosted AI chat interface supporting Ollama and OpenAI-compatible APIs.",
+  "description": "Open WebUI delivers a polished ChatGPT-style web interface that runs completely offline or self-hosted, featuring RAG document chat, model switching, and role-based access.",
+  "category": "AI & ML",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/open-webui/open-webui",
+  "tags": ["ai-chat", "self-hosted", "rag", "ollama"],
+  "featured": false,
+  "submitted_at": "2026-11-16"
+}

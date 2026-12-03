@@ -1,0 +1,14 @@
+{
+  "name": "Obsidian",
+  "slug": "obsidian",
+  "url": "https://obsidian.md",
+  "tagline": "Private, local-first Markdown knowledge base with graph view, backlinks, and plugins.",
+  "description": "Obsidian stores your notes as plain Markdown files on your own device, offering bidirectional linking, canvas whiteboards, powerful search, and hundreds of community plugins.",
+  "category": "Productivity",
+  "pricing": "Freemium",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["notes", "markdown", "knowledge-base", "local-first"],
+  "featured": false,
+  "submitted_at": "2026-11-24"
+}

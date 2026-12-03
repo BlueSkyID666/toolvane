@@ -1,0 +1,14 @@
+{
+  "name": "Caddy",
+  "slug": "caddy",
+  "url": "https://caddyserver.com",
+  "tagline": "Fast, extensible Go web server and reverse proxy with automatic HTTPS out of the box.",
+  "description": "Caddy simplifies serving static sites and reverse-proxying microservices in production with zero-config automatic TLS certificate provisioning, HTTP/3 support, and a clean Caddyfile syntax.",
+  "category": "DevOps",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/caddyserver/caddy",
+  "tags": ["web-server", "reverse-proxy", "https", "go"],
+  "featured": false,
+  "submitted_at": "2026-11-18"
+}

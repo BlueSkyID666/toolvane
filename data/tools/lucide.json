@@ -1,0 +1,14 @@
+{
+  "name": "Lucide",
+  "slug": "lucide",
+  "url": "https://lucide.dev",
+  "tagline": "Beautiful, consistent open-source SVG icon toolkit with 1,500+ community-crafted icons.",
+  "description": "Lucide is a clean, lightweight, tree-shakeable SVG icon library supporting React, Vue, Svelte, vanilla JS, and direct SVG copying for modern web interfaces.",
+  "category": "Design",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/lucide-icons/lucide",
+  "tags": ["icons", "svg", "ui", "frontend"],
+  "featured": false,
+  "submitted_at": "2026-11-27"
+}

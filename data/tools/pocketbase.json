@@ -1,0 +1,14 @@
+{
+  "name": "PocketBase",
+  "slug": "pocketbase",
+  "url": "https://pocketbase.io",
+  "tagline": "Open-source Go backend in a single file with embedded SQLite, realtime APIs, and admin UI.",
+  "description": "PocketBase bundles an embedded SQLite database, realtime subscriptions, user authentication, file storage, and a clean admin dashboard inside a single portable Go binary.",
+  "category": "Developer Tools",
+  "pricing": "Open Source",
+  "open_source": true,
+  "repo_url": "https://github.com/pocketbase/pocketbase",
+  "tags": ["go", "sqlite", "backend", "realtime"],
+  "featured": false,
+  "submitted_at": "2026-11-30"
+}
