@@ -1,0 +1,126 @@
+name: Weekly Dead-Link Checker
+
+on:
+  schedule:
+    - cron: "0 4 * * 3" # Every Wednesday at 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-links:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check all tool and repository URLs
+        id: check
+        run: |
+          node << 'EOF'
+          const fs = require("fs");
+          const path = require("path");
+
+          async function checkUrl(url) {
+            const headers = {
+              "User-Agent": "Mozilla/5.0 (compatible; ToolVaneLinkChecker/1.0; +https://vane.toolsaid.com)",
+              Accept: "text/html,application/xhtml+xml,*/*",
+            };
+            for (const method of ["HEAD", "GET"]) {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 10000);
+              try {
+                const res = await fetch(url, {
+                  method,
+                  redirect: "follow",
+                  headers,
+                  signal: controller.signal,
+                });
+                clearTimeout(timer);
+                // Treat 403/429 bot shields on live sites as reachable unless 404/410/5xx
+                if (res.status < 400 || res.status === 403 || res.status === 405 || res.status === 429) {
+                  if (method === "HEAD" && res.status === 405) continue;
+                  return { ok: true, status: res.status };
+                }
+                if (method === "HEAD") continue;
+                return { ok: false, status: res.status };
+              } catch (err) {
+                clearTimeout(timer);
+                if (method === "HEAD") continue;
+                return { ok: false, status: err.name === "AbortError" ? "TIMEOUT" : err.message };
+              }
+            }
+            return { ok: false, status: "UNKNOWN" };
+          }
+
+          async function run() {
+            const dir = "data/tools";
+            const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+            const broken = [];
+
+            for (const file of files) {
+              const tool = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+              const targets = [{ kind: "url", value: tool.url }];
+              if (tool.repo_url) {
+                targets.push({ kind: "repo_url", value: tool.repo_url });
+              }
+
+              for (const t of targets) {
+                const res = await checkUrl(t.value);
+                if (!res.ok) {
+                  broken.push({
+                    file,
+                    name: tool.name,
+                    field: t.kind,
+                    url: t.value,
+                    status: res.status,
+                  });
+                }
+              }
+            }
+
+            if (broken.length > 0) {
+              const lines = [
+                "The weekly link check detected unreachable or broken URLs:",
+                "",
+                "| File | Tool | Field | URL | Status |",
+                "| :--- | :--- | :--- | :--- | :--- |",
+                ...broken.map(
+                  (b) => `| \`data/tools/${b.file}\` | ${b.name} | \`${b.field}\` | ${b.url} | \`${b.status}\` |`
+                ),
+              ];
+              fs.writeFileSync("/tmp/broken-links.md", lines.join("\n") + "\n", "utf8");
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "has_broken=true\n");
+              console.log(lines.join("\n"));
+            } else {
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "has_broken=false\n");
+              console.log(`Checked ${files.length} tools: all URLs healthy.`);
+            }
+          }
+
+          run().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
+
+      - name: Create or update broken-links issue
+        if: steps.check.outputs.has_broken == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BODY=$(cat /tmp/broken-links.md)
+          gh label create broken-links --color d93f0b --description "Automated dead-link report" --force || true
+          EXISTING=$(gh issue list --label broken-links --state open --json number --jq '.[0].number')
+          if [ -z "$EXISTING" ]; then
+            gh issue create \
+              --title "Dead-Link Checker: Broken tool URLs detected" \
+              --label "broken-links" \
+              --body "$BODY"
+          else
+            gh issue comment "$EXISTING" --body "Updated weekly dead-link scan:
+
+          $BODY"
+          fi

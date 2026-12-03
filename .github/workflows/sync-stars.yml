@@ -1,0 +1,112 @@
+name: Sync GitHub Stars
+
+on:
+  schedule:
+    - cron: "0 3 * * 0" # Every Sunday at 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-stars:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Fetch latest GitHub stars and licenses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node << 'EOF'
+          const fs = require("fs");
+          const path = require("path");
+
+          async function run() {
+            const dir = "data/tools";
+            const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+            const stats = {};
+            const today = new Date().toISOString().slice(0, 10);
+
+            for (const file of files) {
+              const tool = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+              const repoUrl = (tool.repo_url || "").trim();
+              const match = repoUrl.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git|\/)?$/i);
+              if (!match) continue;
+
+              const [, owner, repo] = match;
+              const res = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+                headers: {
+                  Accept: "application/vnd.github+json",
+                  Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                  "User-Agent": "ToolVane-Sync",
+                },
+              });
+              if (!res.ok) {
+                console.warn(`Skipping ${tool.slug}: HTTP ${res.status}`);
+                continue;
+              }
+              const data = await res.json();
+              const spdx =
+                data.license && data.license.spdx_id && data.license.spdx_id !== "NOASSERTION"
+                  ? data.license.spdx_id
+                  : "";
+              stats[tool.slug] = {
+                stars: Number(data.stargazers_count) || 0,
+                license: spdx,
+                updated_at: today,
+              };
+              console.log(`${tool.slug}: ${stats[tool.slug].stars} stars (${spdx || "n/a"})`);
+            }
+
+            const sorted = {};
+            for (const key of Object.keys(stats).sort()) {
+              sorted[key] = stats[key];
+            }
+            fs.writeFileSync("data/github-stats.json", JSON.stringify(sorted, null, 2) + "\n", "utf8");
+          }
+
+          run().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
+
+      - name: Verify Go SSG build with updated stats
+        run: go run ./cmd/build
+
+      - name: Open or update Pull Request if stats changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet data/github-stats.json; then
+            echo "No changes to data/github-stats.json."
+            exit 0
+          fi
+
+          BRANCH="chore/sync-github-stars"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add data/github-stats.json
+          git commit -m "chore(data): sync GitHub star counts and licenses"
+          git push --force origin "$BRANCH"
+
+          EXISTING=$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url')
+          if [ -z "$EXISTING" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore(data): sync GitHub stars & licenses" \
+              --body "Automated weekly sync of GitHub star counts and SPDX licenses into \`data/github-stats.json\`."
+          else
+            echo "Updated existing PR: $EXISTING"
+          fi

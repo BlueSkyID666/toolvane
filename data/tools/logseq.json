@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/logseq/logseq",
   "tags": ["notes", "outliner", "markdown", "privacy"],
+  "alternatives_to": ["Notion", "Roam Research"],
   "featured": false,
   "submitted_at": "2026-11-30"
 }

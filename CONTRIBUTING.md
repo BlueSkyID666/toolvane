@@ -59,6 +59,7 @@ Commit only your new JSON file inside `data/tools/` (do **not** commit the gener
 | `open_source` | No | `boolean` | `true` or `false` (defaults to `false`) |
 | `repo_url` | No | `string` | Repository URL (empty string `""` allowed, or valid `https://` URL) |
 | `tags` | Yes | `string[]` | 1–6 unique non-empty tags, each max 30 characters |
+| `alternatives_to` | No | `string[]` | Optional list of up to 6 commercial/popular tools this replaces (builds `/alternatives/<slug>/` SEO pages) |
 | `featured` | No | `boolean` | Maintainer-curated; leave `false` in new submissions |
 | `logo` | No | `string` | Valid `https://` image URL if provided |
 | `submitted_at` | Yes | `string` | Valid `YYYY-MM-DD` date |

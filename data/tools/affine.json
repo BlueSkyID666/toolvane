@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/toeverything/AFFiNE",
   "tags": ["workspace", "docs", "whiteboard", "local-first"],
+  "alternatives_to": ["Notion", "Miro"],
   "featured": false,
   "submitted_at": "2026-12-01"
 }

@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/ollama/ollama",
   "tags": ["llm", "local-ai", "cli", "inference"],
+  "alternatives_to": ["ChatGPT"],
   "featured": false,
   "submitted_at": "2026-12-03"
 }

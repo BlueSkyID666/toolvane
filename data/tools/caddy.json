@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/caddyserver/caddy",
   "tags": ["web-server", "reverse-proxy", "https", "go"],
+  "alternatives_to": ["Nginx"],
   "featured": false,
   "submitted_at": "2026-12-01"
 }

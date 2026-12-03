@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/supabase/supabase",
   "tags": ["postgres", "database", "auth", "backend"],
+  "alternatives_to": ["Firebase"],
   "featured": false,
   "submitted_at": "2026-12-03"
 }

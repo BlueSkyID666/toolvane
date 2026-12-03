@@ -9,6 +9,7 @@
   "open_source": false,
   "repo_url": "",
   "tags": ["ai", "image", "background-remover", "png"],
+  "alternatives_to": ["Remove.bg"],
   "featured": false,
   "submitted_at": "2026-11-23"
 }

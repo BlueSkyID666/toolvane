@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/umami-software/umami",
   "tags": ["analytics", "privacy", "self-hosted", "web"],
+  "alternatives_to": ["Google Analytics"],
   "featured": false,
   "submitted_at": "2026-12-02"
 }

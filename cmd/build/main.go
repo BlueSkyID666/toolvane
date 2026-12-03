@@ -47,19 +47,49 @@ type Tool struct {
 	Pricing     string   `json:"pricing"`
 	OpenSource  bool     `json:"open_source"`
 	RepoURL     string   `json:"repo_url"`
-	Tags        []string `json:"tags"`
-	Featured    bool     `json:"featured"`
-	Logo        string   `json:"logo,omitempty"`
-	SubmittedAt string   `json:"submitted_at"`
+	Tags           []string `json:"tags"`
+	AlternativesTo []string `json:"alternatives_to,omitempty"`
+	Featured       bool     `json:"featured"`
+	Logo           string   `json:"logo,omitempty"`
+	SubmittedAt    string   `json:"submitted_at"`
 
 	// Derived fields populated at build time (ignored during JSON decoding).
-	CategorySlug   string `json:"-"`
-	Domain         string `json:"-"`
-	Initials       string `json:"-"`
-	AvatarGradient string `json:"-"`
-	Path           string `json:"-"`
-	CanonicalURL   string `json:"-"`
-	SearchText     string `json:"-"`
+	CategorySlug     string            `json:"-"`
+	Domain           string            `json:"-"`
+	Initials         string            `json:"-"`
+	AvatarGradient   string            `json:"-"`
+	Path             string            `json:"-"`
+	CanonicalURL     string            `json:"-"`
+	SearchText       string            `json:"-"`
+	AlternativeLinks []AlternativeLink `json:"-"`
+	Stars            int               `json:"-"`
+	StarsFormatted   string            `json:"-"`
+	License          string            `json:"-"`
+}
+
+// GitHubStat stores cached repository metrics from data/github-stats.json.
+type GitHubStat struct {
+	Stars     int    `json:"stars"`
+	License   string `json:"license"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// AlternativeLink links a tool to an "/alternatives/<slug>/" SEO page.
+type AlternativeLink struct {
+	Name string
+	Slug string
+	Path string
+}
+
+// AlternativeGroup represents a programmatic "Alternatives To <Name>" page.
+type AlternativeGroup struct {
+	Name         string
+	Slug         string
+	Description  string
+	Count        int
+	Path         string
+	CanonicalURL string
+	Tools        []Tool
 }
 
 // Category groups tools belonging to a shared category.
@@ -91,6 +121,9 @@ type SearchEntry struct {
 	Domain         string   `json:"domain"`
 	Path           string   `json:"path"`
 	SubmittedAt    string   `json:"submitted_at"`
+	Stars          int      `json:"stars,omitempty"`
+	StarsFormatted string   `json:"stars_formatted,omitempty"`
+	License        string   `json:"license,omitempty"`
 }
 
 // SiteConfig holds global site metadata shared across templates.
@@ -147,9 +180,20 @@ type IndexPageData struct {
 	FeaturedTools   []Tool
 	Tools           []Tool
 	Categories      []Category
+	Alternatives    []AlternativeGroup
 	Pagination      Pagination
 	TotalCount      int
 	OpenSourceCount int
+}
+
+// AlternativePageData feeds templates/alternative.html + base.html.
+type AlternativePageData struct {
+	Site         SiteConfig
+	Meta         PageMeta
+	JSONLD       template.HTML
+	Alternative  AlternativeGroup
+	Alternatives []AlternativeGroup
+	Categories   []Category
 }
 
 // ToolPageData feeds templates/tool.html + base.html.
@@ -225,6 +269,7 @@ type SitemapURL struct {
 
 type buildConfig struct {
 	DataDir      string
+	StatsPath    string
 	TemplatesDir string
 	StaticDir    string
 	OutDir       string
@@ -234,17 +279,19 @@ type buildConfig struct {
 }
 
 type pageTemplates struct {
-	Index    *template.Template
-	Tool     *template.Template
-	Category *template.Template
-	NotFound *template.Template
+	Index       *template.Template
+	Tool        *template.Template
+	Category    *template.Template
+	Alternative *template.Template
+	NotFound    *template.Template
 }
 
 type buildStats struct {
-	ToolsCount      int
-	FeaturedCount   int
-	CategoriesCount int
-	Elapsed         time.Duration
+	ToolsCount        int
+	FeaturedCount     int
+	CategoriesCount   int
+	AlternativesCount int
+	Elapsed           time.Duration
 }
 
 func main() {
@@ -255,6 +302,7 @@ func main() {
 
 	var cfg buildConfig
 	flag.StringVar(&cfg.DataDir, "data", "data/tools", "Directory containing tool JSON files")
+	flag.StringVar(&cfg.StatsPath, "stats", "data/github-stats.json", "Optional JSON file with cached GitHub star counts")
 	flag.StringVar(&cfg.TemplatesDir, "templates", "templates", "Directory containing HTML templates")
 	flag.StringVar(&cfg.StaticDir, "static", "static", "Directory containing static assets")
 	flag.StringVar(&cfg.OutDir, "out", "dist", "Output directory for generated static site")
@@ -271,13 +319,13 @@ func main() {
 	}
 
 	if cfg.ValidateOnly {
-		fmt.Printf("Validation succeeded: %d tools (%d featured) across %d categories in %dms\n",
-			stats.ToolsCount, stats.FeaturedCount, stats.CategoriesCount, stats.Elapsed.Milliseconds())
+		fmt.Printf("Validation succeeded: %d tools (%d featured) across %d categories (%d alternative guides) in %dms\n",
+			stats.ToolsCount, stats.FeaturedCount, stats.CategoriesCount, stats.AlternativesCount, stats.Elapsed.Milliseconds())
 		return
 	}
 
-	fmt.Printf("ToolVane build complete: %d tools (%d featured), %d categories -> %s (%dms)\n",
-		stats.ToolsCount, stats.FeaturedCount, stats.CategoriesCount, cfg.OutDir, stats.Elapsed.Milliseconds())
+	fmt.Printf("ToolVane build complete: %d tools (%d featured), %d categories, %d alternative pages -> %s (%dms)\n",
+		stats.ToolsCount, stats.FeaturedCount, stats.CategoriesCount, stats.AlternativesCount, cfg.OutDir, stats.Elapsed.Milliseconds())
 }
 
 func runBuild(cfg buildConfig) (buildStats, error) {
@@ -299,6 +347,15 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 		return stats, err
 	}
 
+	if err := applyGitHubStats(cfg.StatsPath, tools, categories); err != nil {
+		return stats, err
+	}
+
+	alternatives, err := buildAlternativeGroups(tools, cfg.BaseURL)
+	if err != nil {
+		return stats, err
+	}
+
 	featuredTools := make([]Tool, 0)
 	openSourceCount := 0
 	for _, t := range tools {
@@ -313,6 +370,7 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 	stats.ToolsCount = len(tools)
 	stats.FeaturedCount = len(featuredTools)
 	stats.CategoriesCount = len(categories)
+	stats.AlternativesCount = len(alternatives)
 
 	if cfg.ValidateOnly {
 		stats.Elapsed = time.Since(start)
@@ -402,6 +460,7 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 			FeaturedTools:   pageFeatured,
 			Tools:           pageTools,
 			Categories:      categories,
+			Alternatives:    alternatives,
 			Pagination:      pagination,
 			TotalCount:      len(tools),
 			OpenSourceCount: openSourceCount,
@@ -476,6 +535,36 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 		}
 	}
 
+	// Render programmatic "Alternatives To ..." pages: dist/alternatives/<slug>/index.html
+	for _, alt := range alternatives {
+		altJSONLD, err := buildAlternativeJSONLD(site, alt)
+		if err != nil {
+			return stats, fmt.Errorf("build JSON-LD for alternative %s: %w", alt.Slug, err)
+		}
+
+		altData := AlternativePageData{
+			Site: site,
+			Meta: PageMeta{
+				Title:        fmt.Sprintf("Best Free & Open-Source %s Alternatives (%d Tools) | ToolVane", alt.Name, alt.Count),
+				Description:  alt.Description,
+				CanonicalURL: alt.CanonicalURL,
+				OGType:       "website",
+				OGImage:      ogImageURL,
+				OGImageAlt:   fmt.Sprintf("Best %s Alternatives on ToolVane", alt.Name),
+				Robots:       defaultRobots,
+			},
+			JSONLD:       altJSONLD,
+			Alternative:  alt,
+			Alternatives: alternatives,
+			Categories:   categories,
+		}
+
+		outFile := filepath.Join(cfg.OutDir, "alternatives", alt.Slug, "index.html")
+		if err := renderPage(tmpls.Alternative, outFile, altData); err != nil {
+			return stats, err
+		}
+	}
+
 	// Render styled 404 page: dist/404.html
 	notFoundData := NotFoundPageData{
 		Site: site,
@@ -500,7 +589,7 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 	}
 
 	// Write dist/sitemap.xml
-	if err := writeSitemap(filepath.Join(cfg.OutDir, "sitemap.xml"), site.BaseURL, tools, categories); err != nil {
+	if err := writeSitemap(filepath.Join(cfg.OutDir, "sitemap.xml"), site.BaseURL, tools, categories, alternatives); err != nil {
 		return stats, err
 	}
 
@@ -758,6 +847,36 @@ func decodeAndValidateToolFile(path, filename, baseURL string) (Tool, []string) 
 		errs = append(errs, "submitted_at must be a valid YYYY-MM-DD date")
 	}
 
+	var altLinks []AlternativeLink
+	if len(tool.AlternativesTo) > 6 {
+		errs = append(errs, "alternatives_to must contain at most 6 items")
+	} else if len(tool.AlternativesTo) > 0 {
+		seenAlts := make(map[string]bool)
+		cleanedAlts := make([]string, 0, len(tool.AlternativesTo))
+		altLinks = make([]AlternativeLink, 0, len(tool.AlternativesTo))
+		for _, alt := range tool.AlternativesTo {
+			a := strings.TrimSpace(alt)
+			aLen := utf8.RuneCountInString(a)
+			aSlug := slugify(a)
+			if aLen < 1 || aLen > 40 || aSlug == "" {
+				errs = append(errs, fmt.Sprintf("alternatives_to item %q must be 1-40 alphanumeric characters", alt))
+				continue
+			}
+			if seenAlts[aSlug] {
+				errs = append(errs, fmt.Sprintf("duplicate alternatives_to item %q", a))
+				continue
+			}
+			seenAlts[aSlug] = true
+			cleanedAlts = append(cleanedAlts, a)
+			altLinks = append(altLinks, AlternativeLink{
+				Name: a,
+				Slug: aSlug,
+				Path: "/alternatives/" + aSlug + "/",
+			})
+		}
+		tool.AlternativesTo = cleanedAlts
+	}
+
 	if len(errs) > 0 {
 		return tool, errs
 	}
@@ -769,6 +888,7 @@ func decodeAndValidateToolFile(path, filename, baseURL string) (Tool, []string) 
 	tool.AvatarGradient = categoryGradient(catSlug)
 	tool.Path = "/tool/" + tool.Slug + "/"
 	tool.CanonicalURL = baseURL + tool.Path
+	tool.AlternativeLinks = altLinks
 	tool.SearchText = strings.ToLower(strings.Join([]string{
 		tool.Name,
 		tool.Tagline,
@@ -776,6 +896,7 @@ func decodeAndValidateToolFile(path, filename, baseURL string) (Tool, []string) 
 		tool.Domain,
 		tool.Pricing,
 		strings.Join(tool.Tags, " "),
+		strings.Join(tool.AlternativesTo, " "),
 	}, " "))
 
 	return tool, nil
@@ -889,6 +1010,11 @@ func parseTemplates(templatesDir string) (pageTemplates, error) {
 		return pt, fmt.Errorf("parse category template: %w", err)
 	}
 
+	pt.Alternative, err = template.ParseFiles(basePath, filepath.Join(templatesDir, "alternative.html"))
+	if err != nil {
+		return pt, fmt.Errorf("parse alternative template: %w", err)
+	}
+
 	pt.NotFound, err = template.ParseFiles(basePath, filepath.Join(templatesDir, "404.html"))
 	if err != nil {
 		return pt, fmt.Errorf("parse 404 template: %w", err)
@@ -994,6 +1120,128 @@ func buildIndexJSONLD(site SiteConfig, tools []Tool) (template.HTML, error) {
 				"name":            "ToolVane Tool Directory",
 				"numberOfItems":   len(tools),
 				"itemListElement": itemList,
+			},
+		},
+	}
+	return buildJSONLDScript(graph)
+}
+
+func formatStars(stars int) string {
+	if stars >= 100000 {
+		return fmt.Sprintf("%.0fk", float64(stars)/1000.0)
+	}
+	if stars >= 1000 {
+		return fmt.Sprintf("%.1fk", float64(stars)/1000.0)
+	}
+	if stars > 0 {
+		return fmt.Sprintf("%d", stars)
+	}
+	return ""
+}
+
+func applyGitHubStats(statsPath string, tools []Tool, categories []Category) error {
+	if strings.TrimSpace(statsPath) == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(statsPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read github stats %q: %w", statsPath, err)
+	}
+	var statsMap map[string]GitHubStat
+	if err := json.Unmarshal(raw, &statsMap); err != nil {
+		return fmt.Errorf("parse github stats %q: %w", statsPath, err)
+	}
+	for i := range tools {
+		if st, ok := statsMap[tools[i].Slug]; ok {
+			tools[i].Stars = st.Stars
+			tools[i].StarsFormatted = formatStars(st.Stars)
+			tools[i].License = strings.TrimSpace(st.License)
+		}
+	}
+	for ci := range categories {
+		for ti := range categories[ci].Tools {
+			slug := categories[ci].Tools[ti].Slug
+			if st, ok := statsMap[slug]; ok {
+				categories[ci].Tools[ti].Stars = st.Stars
+				categories[ci].Tools[ti].StarsFormatted = formatStars(st.Stars)
+				categories[ci].Tools[ti].License = strings.TrimSpace(st.License)
+			}
+		}
+	}
+	return nil
+}
+
+func buildAlternativeGroups(tools []Tool, baseURL string) ([]AlternativeGroup, error) {
+	altMap := make(map[string]*AlternativeGroup)
+	for _, t := range tools {
+		for _, link := range t.AlternativeLinks {
+			grp, exists := altMap[link.Slug]
+			if !exists {
+				altPath := "/alternatives/" + link.Slug + "/"
+				grp = &AlternativeGroup{
+					Name:         link.Name,
+					Slug:         link.Slug,
+					Path:         altPath,
+					CanonicalURL: baseURL + altPath,
+				}
+				altMap[link.Slug] = grp
+			} else if grp.Name != link.Name {
+				return nil, fmt.Errorf("alternative %q collides on slug %q with %q", link.Name, link.Slug, grp.Name)
+			}
+			grp.Tools = append(grp.Tools, t)
+			grp.Count = len(grp.Tools)
+		}
+	}
+
+	groups := make([]AlternativeGroup, 0, len(altMap))
+	for _, g := range altMap {
+		g.Description = fmt.Sprintf("Compare %d curated free and open-source %s alternatives on ToolVane—privacy-first tools vetted via GitHub PRs.", g.Count, g.Name)
+		groups = append(groups, *g)
+	}
+
+	sort.Slice(groups, func(i, j int) bool {
+		if groups[i].Count != groups[j].Count {
+			return groups[i].Count > groups[j].Count
+		}
+		return strings.ToLower(groups[i].Name) < strings.ToLower(groups[j].Name)
+	})
+	return groups, nil
+}
+
+func buildAlternativeJSONLD(site SiteConfig, alt AlternativeGroup) (template.HTML, error) {
+	itemList := make([]map[string]any, 0, len(alt.Tools))
+	for i, t := range alt.Tools {
+		itemList = append(itemList, map[string]any{
+			"@type":    "ListItem",
+			"position": i + 1,
+			"name":     t.Name,
+			"url":      t.CanonicalURL,
+		})
+	}
+
+	graph := map[string]any{
+		"@context": "https://schema.org",
+		"@graph": []map[string]any{
+			{
+				"@type": "BreadcrumbList",
+				"itemListElement": []map[string]any{
+					{"@type": "ListItem", "position": 1, "name": "Home", "item": site.BaseURL + "/"},
+					{"@type": "ListItem", "position": 2, "name": alt.Name + " Alternatives", "item": alt.CanonicalURL},
+				},
+			},
+			{
+				"@type":       "CollectionPage",
+				"name":        fmt.Sprintf("Best %s Alternatives — ToolVane", alt.Name),
+				"description": alt.Description,
+				"url":         alt.CanonicalURL,
+				"mainEntity": map[string]any{
+					"@type":           "ItemList",
+					"numberOfItems":   alt.Count,
+					"itemListElement": itemList,
+				},
 			},
 		},
 	}
@@ -1234,6 +1482,9 @@ func writeSearchIndex(outPath string, tools []Tool) error {
 			Domain:         t.Domain,
 			Path:           t.Path,
 			SubmittedAt:    t.SubmittedAt,
+			Stars:          t.Stars,
+			StarsFormatted: t.StarsFormatted,
+			License:        t.License,
 		})
 	}
 
@@ -1247,9 +1498,9 @@ func writeSearchIndex(outPath string, tools []Tool) error {
 	return nil
 }
 
-func writeSitemap(outPath, baseURL string, tools []Tool, categories []Category) error {
+func writeSitemap(outPath, baseURL string, tools []Tool, categories []Category, alternatives []AlternativeGroup) error {
 	latestDate := ""
-	urls := make([]SitemapURL, 0, 1+len(categories)+len(tools))
+	urls := make([]SitemapURL, 0, 1+len(categories)+len(alternatives)+len(tools))
 
 	for _, t := range tools {
 		if t.SubmittedAt > latestDate {
@@ -1277,6 +1528,24 @@ func writeSitemap(outPath, baseURL string, tools []Tool, categories []Category) 
 		urls = append(urls, SitemapURL{
 			Loc:        c.CanonicalURL,
 			LastMod:    catLastMod,
+			ChangeFreq: "weekly",
+			Priority:   "0.8",
+		})
+	}
+
+	for _, alt := range alternatives {
+		altLastMod := latestDate
+		if len(alt.Tools) > 0 {
+			altLastMod = alt.Tools[0].SubmittedAt
+			for _, at := range alt.Tools {
+				if at.SubmittedAt > altLastMod {
+					altLastMod = at.SubmittedAt
+				}
+			}
+		}
+		urls = append(urls, SitemapURL{
+			Loc:        alt.CanonicalURL,
+			LastMod:    altLastMod,
 			ChangeFreq: "weekly",
 			Priority:   "0.8",
 		})

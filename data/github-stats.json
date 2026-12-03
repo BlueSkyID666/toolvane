@@ -1,0 +1,22 @@
+{
+    "affine":  {
+                   "stars":  82050,
+                   "license":  "",
+                   "updated_at":  "2026-12-03"
+               },
+    "bruno":  {
+                  "stars":  48716,
+                  "license":  "MIT",
+                  "updated_at":  "2026-12-03"
+              },
+    "caddy":  {
+                  "stars":  79910,
+                  "license":  "Apache-2.0",
+                  "updated_at":  "2026-12-03"
+              },
+    "coolify":  {
+                    "stars":  67606,
+                    "license":  "Apache-2.0",
+                    "updated_at":  "2026-12-03"
+                }
+}

@@ -15,6 +15,7 @@ func TestRunBuildEndToEnd(t *testing.T) {
 
 	stats, err := runBuild(buildConfig{
 		DataDir:      filepath.Join(rootDir, "data", "tools"),
+		StatsPath:    filepath.Join(rootDir, "data", "github-stats.json"),
 		TemplatesDir: filepath.Join(rootDir, "templates"),
 		StaticDir:    filepath.Join(rootDir, "static"),
 		OutDir:       outDir,
@@ -38,6 +39,8 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		filepath.Join(outDir, "tool", "toolsaid-typing", "index.html"),
 		filepath.Join(outDir, "tool", "toolsaid-core", "index.html"),
 		filepath.Join(outDir, "category", "developer-tools", "index.html"),
+		filepath.Join(outDir, "alternatives", "postman", "index.html"),
+		filepath.Join(outDir, "alternatives", "notion", "index.html"),
 		filepath.Join(outDir, "search-index.json"),
 		filepath.Join(outDir, "sitemap.xml"),
 		filepath.Join(outDir, "rss.xml"),
@@ -92,7 +95,7 @@ func TestRunBuildEndToEnd(t *testing.T) {
 	if err := xml.Unmarshal(sitemapBytes, &urlSet); err != nil {
 		t.Fatalf("invalid sitemap.xml: %v", err)
 	}
-	if len(urlSet.URLs) != 1+stats.CategoriesCount+stats.ToolsCount {
+	if len(urlSet.URLs) != 1+stats.CategoriesCount+stats.AlternativesCount+stats.ToolsCount {
 		t.Fatalf("unexpected sitemap URL count: got %d", len(urlSet.URLs))
 	}
 	for _, u := range urlSet.URLs {
@@ -127,6 +130,27 @@ func TestRunBuildEndToEnd(t *testing.T) {
 	}
 	if !strings.Contains(page2HTML, `<link rel="prev" href="https://toolvane.example.com/">`) {
 		t.Errorf("page 2 missing rel=prev pagination link")
+	}
+
+	// Verify alternatives page contains BreadcrumbList and CollectionPage JSON-LD
+	altHTMLBytes, err := os.ReadFile(filepath.Join(outDir, "alternatives", "postman", "index.html"))
+	if err != nil {
+		t.Fatalf("read alternatives/postman/index.html: %v", err)
+	}
+	altHTML := string(altHTMLBytes)
+	for _, want := range []string{`"BreadcrumbList"`, `"CollectionPage"`, `Bruno`, `Hoppscotch`} {
+		if !strings.Contains(altHTML, want) {
+			t.Errorf("alternatives page missing %q", want)
+		}
+	}
+
+	// Verify GitHub stars from data/github-stats.json render on bruno tool page
+	brunoHTMLBytes, err := os.ReadFile(filepath.Join(outDir, "tool", "bruno", "index.html"))
+	if err != nil {
+		t.Fatalf("read tool/bruno/index.html: %v", err)
+	}
+	if !strings.Contains(string(brunoHTMLBytes), "48.7k") {
+		t.Errorf("tool/bruno/index.html missing formatted GitHub stars count")
 	}
 
 	// Verify rss.xml parses cleanly.
@@ -348,6 +372,27 @@ func TestValidationRejectsInvalidInputs(t *testing.T) {
 				"tool-two.json": validTool("tool-two", "Dev-Tools"),
 			},
 			wantError: "collides on slug",
+		},
+		{
+			name: "too many alternatives_to items",
+			files: map[string]string{
+				"sample-tool.json": `{
+  "name": "Sample Tool",
+  "slug": "sample-tool",
+  "url": "https://example.com",
+  "tagline": "Fast utility.",
+  "description": "Longer description here.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["cli"],
+  "alternatives_to": ["A", "B", "C", "D", "E", "F", "G"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}`,
+			},
+			wantError: "alternatives_to must contain at most 6 items",
 		},
 	}
 

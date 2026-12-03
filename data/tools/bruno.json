@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/usebruno/bruno",
   "tags": ["api", "rest", "graphql", "git", "http"],
+  "alternatives_to": ["Postman", "Insomnia"],
   "featured": false,
   "submitted_at": "2026-11-18"
 }

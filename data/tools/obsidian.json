@@ -9,6 +9,7 @@
   "open_source": false,
   "repo_url": "",
   "tags": ["notes", "markdown", "knowledge-base", "local-first"],
+  "alternatives_to": ["Notion", "Roam Research"],
   "featured": false,
   "submitted_at": "2026-12-02"
 }

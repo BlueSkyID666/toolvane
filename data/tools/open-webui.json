@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/open-webui/open-webui",
   "tags": ["ai-chat", "self-hosted", "rag", "ollama"],
+  "alternatives_to": ["ChatGPT"],
   "featured": false,
   "submitted_at": "2026-12-03"
 }

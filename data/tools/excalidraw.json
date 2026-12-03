@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/excalidraw/excalidraw",
   "tags": ["whiteboard", "diagrams", "wireframe", "collaboration", "canvas"],
+  "alternatives_to": ["Miro", "Figma"],
   "featured": false,
   "submitted_at": "2026-11-19"
 }

@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/penpot/penpot",
   "tags": ["ui-design", "prototyping", "svg", "css"],
+  "alternatives_to": ["Figma"],
   "featured": false,
   "submitted_at": "2026-12-03"
 }

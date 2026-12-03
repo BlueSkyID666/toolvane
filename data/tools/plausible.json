@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/plausible/analytics",
   "tags": ["analytics", "gdpr", "lightweight", "metrics"],
+  "alternatives_to": ["Google Analytics"],
   "featured": false,
   "submitted_at": "2026-12-01"
 }

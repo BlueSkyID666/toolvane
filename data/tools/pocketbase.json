@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/pocketbase/pocketbase",
   "tags": ["go", "sqlite", "backend", "realtime"],
+  "alternatives_to": ["Firebase"],
   "featured": false,
   "submitted_at": "2026-12-02"
 }

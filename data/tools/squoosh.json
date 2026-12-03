@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/GoogleChromeLabs/squoosh",
   "tags": ["images", "compression", "avif", "webp"],
+  "alternatives_to": ["TinyPNG"],
   "featured": false,
   "submitted_at": "2026-12-01"
 }

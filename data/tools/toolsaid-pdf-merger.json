@@ -9,6 +9,7 @@
   "open_source": false,
   "repo_url": "",
   "tags": ["pdf", "merge", "document", "privacy"],
+  "alternatives_to": ["Adobe Acrobat", "Smallpdf"],
   "featured": false,
   "submitted_at": "2026-11-24"
 }

@@ -1,6 +1,94 @@
 (function () {
   "use strict";
 
+  // "My Shelf" localStorage bookmarks
+  var SAVED_STORAGE_KEY = "toolvane-saved";
+
+  function loadSavedSlugs() {
+    try {
+      var raw = localStorage.getItem(SAVED_STORAGE_KEY);
+      if (!raw) return new Set();
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return new Set();
+      return new Set(parsed.filter(function (s) { return typeof s === "string" && s.length > 0; }));
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  function persistSavedSlugs(set) {
+    try {
+      localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(Array.from(set)));
+    } catch (e) {
+      // Ignore storage quota/private-mode errors
+    }
+  }
+
+  function syncSavedUI() {
+    var saved = loadSavedSlugs();
+    var count = saved.size;
+
+    ["saved-nav-count", "saved-mobile-count", "saved-filter-count"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = String(count);
+      el.classList.toggle("hidden", count === 0);
+    });
+
+    document.querySelectorAll("button[data-save-slug]").forEach(function (btn) {
+      var slug = btn.getAttribute("data-save-slug") || "";
+      var isSaved = saved.has(slug);
+      btn.setAttribute("aria-pressed", isSaved ? "true" : "false");
+
+      var icon = btn.querySelector("[data-save-icon]");
+      var label = btn.querySelector("[data-save-label]");
+
+      if (isSaved) {
+        btn.classList.add("border-amber-300", "bg-amber-50", "text-amber-600", "dark:border-amber-500/50", "dark:bg-amber-500/15", "dark:text-amber-400");
+        btn.classList.remove("border-slate-200", "text-slate-400", "dark:border-slate-700");
+        if (icon) icon.setAttribute("fill", "currentColor");
+        if (label) {
+          if (!btn.getAttribute("data-original-save-label")) {
+            btn.setAttribute("data-original-save-label", label.textContent || "Save");
+          }
+          label.textContent = "Saved";
+        }
+      } else {
+        btn.classList.remove("border-amber-300", "bg-amber-50", "text-amber-600", "dark:border-amber-500/50", "dark:bg-amber-500/15", "dark:text-amber-400");
+        btn.classList.add("border-slate-200", "dark:border-slate-700");
+        if (!label) btn.classList.add("text-slate-400");
+        if (icon) icon.setAttribute("fill", "none");
+        if (label && btn.getAttribute("data-original-save-label")) {
+          label.textContent = btn.getAttribute("data-original-save-label");
+        }
+      }
+    });
+  }
+
+  function initSavedShelf(onToggleCallback) {
+    syncSavedUI();
+    document.addEventListener("click", function (event) {
+      var btn = event.target && event.target.closest ? event.target.closest("button[data-save-slug]") : null;
+      if (!btn) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      var slug = btn.getAttribute("data-save-slug") || "";
+      if (!slug) return;
+      var saved = loadSavedSlugs();
+      if (saved.has(slug)) {
+        saved.delete(slug);
+      } else {
+        saved.add(slug);
+      }
+      persistSavedSlugs(saved);
+      syncSavedUI();
+      if (typeof onToggleCallback === "function") {
+        onToggleCallback(saved);
+      }
+    });
+  }
+
   // Theme management
   function initThemeToggle() {
     var toggle = document.getElementById("theme-toggle");
@@ -165,9 +253,26 @@
         "</div>";
     }
 
-    var ossBadge = entry.open_source
-      ? '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">OSS</span>'
-      : "";
+    var badgeHtml = "";
+    if (entry.stars && entry.stars > 0 && entry.stars_formatted) {
+      badgeHtml =
+        '<span title="GitHub Stars" class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">&#9733; ' +
+        escapeHtml(entry.stars_formatted) +
+        "</span>";
+    } else if (entry.open_source) {
+      badgeHtml =
+        '<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">OSS</span>';
+    }
+
+    var saveBtnHtml =
+      '<button type="button" data-save-slug="' +
+      safeSlug +
+      '" aria-pressed="false" aria-label="Save ' +
+      safeName +
+      ' to My Shelf" title="Save to My Shelf" class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-400 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-500 sm:h-8 sm:w-8 sm:rounded-lg dark:border-slate-700 dark:hover:border-amber-500/50 dark:hover:bg-amber-500/10">' +
+      '<svg data-save-icon class="h-4 w-4 sm:h-3.5 sm:w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>' +
+      "</svg></button>";
 
     var tagsHtml = "";
     if (Array.isArray(entry.tags)) {
@@ -215,8 +320,9 @@
       "</p>" +
       "</div>" +
       "</div>" +
-      '<div class="relative z-10 flex shrink-0 items-center gap-1.5">' +
-      ossBadge +
+      '<div class="relative z-10 flex shrink-0 items-center gap-1">' +
+      badgeHtml +
+      saveBtnHtml +
       '<a href="' +
       safeUrl +
       '" target="_blank" rel="noopener noreferrer" aria-label="Visit ' +
@@ -261,6 +367,7 @@
     var clearBtn = document.getElementById("search-clear");
     var pricingFilter = document.getElementById("pricing-filter");
     var ossFilter = document.getElementById("oss-filter");
+    var savedFilter = document.getElementById("saved-filter");
     var sortSelect = document.getElementById("sort-select");
     var categoryButtons = document.querySelectorAll("button[data-category]");
     var featuredSection = document.getElementById("featured-section");
@@ -320,6 +427,7 @@
       category: "all",
       pricing: "all",
       oss: false,
+      saved: false,
       sort: "newest",
       page: 1,
     };
@@ -345,6 +453,9 @@
       if (params.get("oss") === "1" || params.get("oss") === "true") {
         state.oss = true;
       }
+      if (params.get("saved") === "1" || params.get("saved") === "true") {
+        state.saved = true;
+      }
       if (params.has("sort")) {
         var sortParam = (params.get("sort") || "").trim();
         if (sortParam === "newest" || sortParam === "featured" || sortParam === "name") {
@@ -366,6 +477,7 @@
         state.category === "all" &&
         state.pricing === "all" &&
         !state.oss &&
+        !state.saved &&
         state.sort === "newest"
       );
     }
@@ -474,6 +586,44 @@
       }
     }
 
+    function syncSavedButton() {
+      if (!savedFilter) return;
+      savedFilter.setAttribute("aria-pressed", state.saved ? "true" : "false");
+      if (state.saved) {
+        savedFilter.classList.add(
+          "bg-amber-500",
+          "text-white",
+          "border-amber-500",
+          "dark:bg-amber-500",
+          "dark:border-amber-500"
+        );
+        savedFilter.classList.remove(
+          "bg-white",
+          "text-slate-700",
+          "border-slate-200",
+          "dark:bg-slate-900",
+          "dark:text-slate-300",
+          "dark:border-slate-700"
+        );
+      } else {
+        savedFilter.classList.remove(
+          "bg-amber-500",
+          "text-white",
+          "border-amber-500",
+          "dark:bg-amber-500",
+          "dark:border-amber-500"
+        );
+        savedFilter.classList.add(
+          "bg-white",
+          "text-slate-700",
+          "border-slate-200",
+          "dark:bg-slate-900",
+          "dark:text-slate-300",
+          "dark:border-slate-700"
+        );
+      }
+    }
+
     function renderClientPagination(totalItems, totalPages, currentPage) {
       if (!paginationNav) return;
       if (totalItems === 0 || totalPages <= 1) {
@@ -553,6 +703,7 @@
       if (state.category && state.category !== "all") params.set("category", state.category);
       if (state.pricing && state.pricing !== "all") params.set("pricing", state.pricing);
       if (state.oss) params.set("oss", "1");
+      if (state.saved) params.set("saved", "1");
       if (state.sort && state.sort !== "newest") params.set("sort", state.sort);
       if (!isDefaultView() && state.page > 1) params.set("page", String(state.page));
 
@@ -563,7 +714,7 @@
 
     function applyFilters(updateUrl) {
       var hasActiveFilter =
-        Boolean(state.q) || state.category !== "all" || state.pricing !== "all" || state.oss;
+        Boolean(state.q) || state.category !== "all" || state.pricing !== "all" || state.oss || state.saved;
 
       if (isDefaultView()) {
         grid.innerHTML = initialGridHTML;
@@ -578,10 +729,13 @@
         }
         syncCategoryButtons();
         syncOssButton();
+        syncSavedButton();
+        syncSavedUI();
         if (updateUrl) syncUrl();
         return;
       }
 
+      var savedSlugs = state.saved ? loadSavedSlugs() : null;
       var tokens = state.q
         .toLowerCase()
         .split(/\s+/)
@@ -591,6 +745,7 @@
         if (state.category !== "all" && entry.category_slug !== state.category) return false;
         if (state.pricing !== "all" && entry.pricing !== state.pricing) return false;
         if (state.oss && !entry.open_source) return false;
+        if (state.saved && (!savedSlugs || !savedSlugs.has(entry.slug))) return false;
         if (tokens.length > 0) {
           var haystack = entry._search || buildSearchHaystack(entry);
           for (var i = 0; i < tokens.length; i++) {
@@ -662,6 +817,8 @@
       renderClientPagination(totalMatches, totalPages, state.page);
       syncCategoryButtons();
       syncOssButton();
+      syncSavedButton();
+      syncSavedUI();
 
       if (updateUrl) {
         syncUrl();
@@ -673,6 +830,7 @@
       state.category = "all";
       state.pricing = "all";
       state.oss = false;
+      state.saved = false;
       state.sort = "newest";
       state.page = 1;
       if (searchInput) searchInput.value = "";
@@ -724,6 +882,20 @@
         applyFilters(true);
       });
     }
+
+    if (savedFilter) {
+      savedFilter.addEventListener("click", function () {
+        state.saved = !state.saved;
+        state.page = 1;
+        applyFilters(true);
+      });
+    }
+
+    initSavedShelf(function () {
+      if (state.saved) {
+        applyFilters(false);
+      }
+    });
 
     categoryButtons.forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -861,6 +1033,9 @@
     initMobileMenu();
     initCopyButtons();
     initDirectoryFilter();
+    if (!document.getElementById("tools-grid")) {
+      initSavedShelf(null);
+    }
     initCategoryPageFilter();
   }
 

@@ -9,6 +9,7 @@
   "open_source": true,
   "repo_url": "https://github.com/coollabsio/coolify",
   "tags": ["paas", "self-hosted", "docker", "deployment"],
+  "alternatives_to": ["Heroku", "Vercel"],
   "featured": false,
   "submitted_at": "2026-12-03"
 }
