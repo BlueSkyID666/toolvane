@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -86,12 +88,13 @@ type SearchEntry struct {
 
 // SiteConfig holds global site metadata shared across templates.
 type SiteConfig struct {
-	Name        string
-	Tagline     string
-	Description string
-	BaseURL     string
-	RepoURL     string
-	Year        int
+	Name         string
+	Tagline      string
+	Description  string
+	BaseURL      string
+	RepoURL      string
+	AssetVersion string
+	Year         int
 }
 
 // PageMeta holds per-page SEO metadata.
@@ -298,12 +301,13 @@ func runBuild(cfg buildConfig) (buildStats, error) {
 	}
 
 	site := SiteConfig{
-		Name:        "ToolVane",
-		Tagline:     "Git-Based Open-Source Tool Directory",
-		Description: "Discover curated free, open-source, and privacy-first developer tools submitted via GitHub Pull Requests.",
-		BaseURL:     cfg.BaseURL,
-		RepoURL:     cfg.RepoURL,
-		Year:        time.Now().UTC().Year(),
+		Name:         "ToolVane",
+		Tagline:      "Git-Based Open-Source Tool Directory",
+		Description:  "Discover curated free, open-source, and privacy-first developer tools submitted via GitHub Pull Requests.",
+		BaseURL:      cfg.BaseURL,
+		RepoURL:      cfg.RepoURL,
+		AssetVersion: computeFileVersion(filepath.Join(cfg.StaticDir, "app.js")),
+		Year:         time.Now().UTC().Year(),
 	}
 
 	defaultRobots := "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
@@ -1258,6 +1262,15 @@ func writeManifest(outPath string, site SiteConfig) error {
 		return fmt.Errorf("write manifest.webmanifest: %w", err)
 	}
 	return nil
+}
+
+func computeFileVersion(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "1"
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])[:10]
 }
 
 func prepareOutDir(outDir string) error {

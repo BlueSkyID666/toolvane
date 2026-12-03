@@ -100,6 +100,15 @@ func TestRunBuildEndToEnd(t *testing.T) {
 		}
 	}
 
+	// Verify index.html references cache-busted /static/app.js?v=
+	indexHTMLBytes, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index.html: %v", err)
+	}
+	if !strings.Contains(string(indexHTMLBytes), `/static/app.js?v=`) {
+		t.Errorf("index.html missing cache-busted /static/app.js?v= script reference")
+	}
+
 	// Verify rss.xml parses cleanly.
 	rssBytes, err := os.ReadFile(filepath.Join(outDir, "rss.xml"))
 	if err != nil {

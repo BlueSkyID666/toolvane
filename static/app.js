@@ -550,7 +550,8 @@
       }
     }
 
-    toggle.addEventListener("click", function () {
+    toggle.addEventListener("click", function (event) {
+      event.stopPropagation();
       var isOpen = menu.classList.contains("hidden");
       setOpen(isOpen);
     });
@@ -559,6 +560,12 @@
       link.addEventListener("click", function () {
         setOpen(false);
       });
+    });
+
+    document.addEventListener("click", function (event) {
+      if (!menu.classList.contains("hidden") && !menu.contains(event.target) && !toggle.contains(event.target)) {
+        setOpen(false);
+      }
     });
 
     document.addEventListener("keydown", function (event) {
@@ -575,11 +582,20 @@
     });
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
+  var booted = false;
+  function boot() {
+    if (booted) return;
+    booted = true;
     initThemeToggle();
     initMobileMenu();
     initCopyButtons();
     initDirectoryFilter();
     initCategoryPageFilter();
-  });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
 })();
