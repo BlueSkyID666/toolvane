@@ -109,7 +109,7 @@
     var pricingFilter = document.getElementById("pricing-filter");
     var ossFilter = document.getElementById("oss-filter");
     var sortSelect = document.getElementById("sort-select");
-    var categoryButtons = document.querySelectorAll("[data-category]");
+    var categoryButtons = document.querySelectorAll("button[data-category]");
     var featuredSection = document.getElementById("featured-section");
     var resultsCount = document.getElementById("results-count");
     var emptyState = document.getElementById("empty-state");
@@ -183,7 +183,7 @@
       category: "all",
       pricing: "all",
       oss: false,
-      sort: "featured",
+      sort: "newest",
     };
 
     // Restore initial state from URL query parameters
@@ -307,13 +307,19 @@
         if (state.sort === "name") {
           return (metaA.name || "").localeCompare(metaB.name || "");
         }
-        if (state.sort === "newest") {
+        if (state.sort === "featured") {
+          if (Boolean(metaA.featured) !== Boolean(metaB.featured)) {
+            return metaB.featured ? 1 : -1;
+          }
           if (metaA.submittedAt !== metaB.submittedAt) {
             return (metaB.submittedAt || "").localeCompare(metaA.submittedAt || "");
           }
           return (metaA.name || "").localeCompare(metaB.name || "");
         }
-        // "featured": restore default server order (featured desc, submitted desc, name asc)
+        // "newest": restore default server order (submitted desc, name asc)
+        if (metaA.submittedAt !== metaB.submittedAt) {
+          return (metaB.submittedAt || "").localeCompare(metaA.submittedAt || "");
+        }
         return (metaA.defaultOrder || 0) - (metaB.defaultOrder || 0);
       });
 
@@ -331,7 +337,7 @@
       if (state.category && state.category !== "all") params.set("category", state.category);
       if (state.pricing && state.pricing !== "all") params.set("pricing", state.pricing);
       if (state.oss) params.set("oss", "1");
-      if (state.sort && state.sort !== "featured") params.set("sort", state.sort);
+      if (state.sort && state.sort !== "newest") params.set("sort", state.sort);
 
       var query = params.toString();
       var nextUrl = window.location.pathname + (query ? "?" + query : "") + window.location.hash;
@@ -410,10 +416,10 @@
       state.category = "all";
       state.pricing = "all";
       state.oss = false;
-      state.sort = "featured";
+      state.sort = "newest";
       if (searchInput) searchInput.value = "";
       if (pricingFilter) pricingFilter.value = "all";
-      if (sortSelect) sortSelect.value = "featured";
+      if (sortSelect) sortSelect.value = "newest";
       applyFilters(true);
     }
 

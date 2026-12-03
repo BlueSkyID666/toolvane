@@ -551,11 +551,8 @@ func loadAndValidateTools(dataDir, baseURL string) ([]Tool, []Category, error) {
 		return nil, nil, fmt.Errorf("no tool JSON files found in %s", dataDir)
 	}
 
-	// Deterministic sort: Featured desc, SubmittedAt desc, Name asc.
+	// Deterministic sort: SubmittedAt desc, Name asc (newest submissions first).
 	sort.Slice(tools, func(i, j int) bool {
-		if tools[i].Featured != tools[j].Featured {
-			return tools[i].Featured
-		}
 		if tools[i].SubmittedAt != tools[j].SubmittedAt {
 			return tools[i].SubmittedAt > tools[j].SubmittedAt
 		}
