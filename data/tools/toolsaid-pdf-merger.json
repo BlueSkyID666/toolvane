@@ -1,0 +1,14 @@
+{
+  "name": "ToolsAid PDF Merger",
+  "slug": "toolsaid-pdf-merger",
+  "url": "https://toolsaid.com/pdf-merger",
+  "tagline": "Combine multiple PDF files securely in your browser with drag-and-drop reordering and zero uploads.",
+  "description": "Merge unlimited PDF documents locally in your browser with no server uploads, no watermarks, and drag-and-drop page ordering.",
+  "category": "Productivity",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["pdf", "merge", "document", "privacy"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}

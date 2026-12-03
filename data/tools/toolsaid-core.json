@@ -1,14 +1,14 @@
 {
-  "name": "Toolsaid Core",
+  "name": "ToolsAid",
   "slug": "toolsaid-core",
   "url": "https://toolsaid.com",
-  "tagline": "Lightweight privacy-first developer utilities suite for formatting, encoding, and hashing.",
-  "description": "Toolsaid Core bundles everyday developer utilities—JSON/YAML formatting, Base64/URL encoding, JWT inspection, regex testing, and cryptographic hashing—into a fast, offline-ready web toolkit with zero tracking or server uploads.",
+  "tagline": "85+ free, privacy-focused developer, PDF, image, and SEO tools running locally in your browser.",
+  "description": "ToolsAid is a fast, zero-signup web toolkit offering 85+ privacy-first browser utilities across developer formatting, PDF editing, image processing, CSS generators, and on-page SEO audits without server uploads.",
   "category": "Developer Tools",
   "pricing": "Free",
   "open_source": false,
   "repo_url": "",
-  "tags": ["utilities", "json", "regex", "jwt", "offline"],
+  "tags": ["utilities", "developer", "pdf", "seo", "privacy"],
   "featured": true,
-  "submitted_at": "2026-12-01"
+  "submitted_at": "2026-12-03"
 }

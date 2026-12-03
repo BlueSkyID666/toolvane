@@ -1,0 +1,14 @@
+{
+  "name": "ToolsAid SEO Checker",
+  "slug": "toolsaid-seo-checker",
+  "url": "https://toolsaid.com/seo-checker",
+  "tagline": "Instant on-page SEO audit for title tags, meta descriptions, headings, Open Graph, and schema.",
+  "description": "Audit any webpage URL across 15+ on-page SEO factors including title length, meta descriptions, H1 hierarchy, canonical tags, Open Graph metadata, and structured data.",
+  "category": "Analytics",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["seo", "audit", "opengraph", "schema"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}

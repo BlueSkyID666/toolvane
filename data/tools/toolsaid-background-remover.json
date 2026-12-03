@@ -1,0 +1,14 @@
+{
+  "name": "ToolsAid AI Background Remover",
+  "slug": "toolsaid-background-remover",
+  "url": "https://toolsaid.com/image-background-remover",
+  "tagline": "Remove image backgrounds free online with local AI, zero sign-up, and HD transparent PNG export.",
+  "description": "Strip image backgrounds directly in your browser using client-side AI with no watermarks or file uploads. Customize backdrops and shadows and export in PNG, WebP, or JPG.",
+  "category": "Design",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["ai", "image", "background-remover", "png"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}

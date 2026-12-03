@@ -1,0 +1,14 @@
+{
+  "name": "ToolsAid JWT Decoder",
+  "slug": "toolsaid-jwt-decoder",
+  "url": "https://toolsaid.com/jwt-decoder",
+  "tagline": "Free JWT decoder and debugger to securely inspect token headers and payload claims locally.",
+  "description": "Decode and inspect JSON Web Tokens in your browser without sending sensitive tokens over the network. View formatted headers, claims, and expiration timestamps instantly.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["jwt", "auth", "security", "debugger"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}

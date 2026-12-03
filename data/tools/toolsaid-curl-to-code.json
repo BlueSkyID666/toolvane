@@ -1,0 +1,14 @@
+{
+  "name": "ToolsAid cURL to Code",
+  "slug": "toolsaid-curl-to-code",
+  "url": "https://toolsaid.com/curl-to-code",
+  "tagline": "Convert cURL commands to Fetch, Axios, Python, Go, PHP, Rust, Java, and C# privately.",
+  "description": "Paste any cURL command from Chrome DevTools or terminal to generate clean HTTP request snippets for JavaScript Fetch, Axios, Python Requests, Go, PHP, Rust, Java, and C#.",
+  "category": "Developer Tools",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["curl", "http", "api", "codegen"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}

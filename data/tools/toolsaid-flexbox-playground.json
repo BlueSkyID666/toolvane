@@ -1,0 +1,14 @@
+{
+  "name": "ToolsAid Flexbox Playground",
+  "slug": "toolsaid-flexbox-playground",
+  "url": "https://toolsaid.com/flexbox-playground",
+  "tagline": "Interactive visual CSS Flexbox builder to test alignments and generate cross-browser CSS.",
+  "description": "Experiment visually with flex-direction, justify-content, align-items, wrap, and gap properties while copying clean, production-ready CSS code.",
+  "category": "Design",
+  "pricing": "Free",
+  "open_source": false,
+  "repo_url": "",
+  "tags": ["css", "flexbox", "layout", "frontend"],
+  "featured": false,
+  "submitted_at": "2026-12-03"
+}
